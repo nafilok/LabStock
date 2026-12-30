@@ -41,13 +41,15 @@ Selain status stok, LabStock juga menandai bahan yang sudah kedaluwarsa (`EXPIRE
 - Kalkulasi *real-time* **Total Estimasi Biaya Belanja** untuk item berstatus `PENDING` dan `ORDERED`.
 - Alur kerja terstruktur: `PENDING` → `ORDERED` → `RECEIVED`. Saat ditandai `RECEIVED`, stok barang bertambah otomatis dan transaksi `IN` tercatat secara atomik (terproteksi dari penerimaan ganda maupun perubahan ulang).
 
-### 6. Analitik Interaktif (Recharts) & Ekspor CSV
+### 6. Analitik Interaktif (Recharts) & Ekspor Laporan (PDF & CSV)
 - **KPI Ringkasan**: Total Jenis Barang, Total Nilai Aset Stok (IDR), Jumlah Item Menipis/Kritis, dan Total Pengeluaran Bulan Berjalan (dari transaksi `IN`).
 - **Visualisasi Recharts**:
   - Distribusi stok & nilai aset per kategori (`Consumable`, `Chemical`, `Medium`, `Others`).
   - Tren pengeluaran belanja bulanan & *breakdown* per kategori (berdasarkan transaksi `IN`).
   - Proporsi penyimpanan berdasarkan suhu (`Suhu Ruang` vs `Suhu Pendingin / Freezer` serta rincian 4 tingkat suhu).
-- **Ekspor CSV (UTF-8 BOM)**: Ekspor daftar inventaris saat ini maupun daftar rencana belanja langsung ke file `.csv` siap buka di Microsoft Excel / Google Sheets.
+- **Ekspor PDF Siap Cetak (Disarankan)** & **Ekspor CSV (UTF-8 BOM)**:
+  - **Laporan PDF (A4 Landscape, Kontras Tinggi)**: Dirancang rapi dan mudah dibaca untuk laporan resmi maupun cetak, lengkap dengan kop laporan, 4 kartu ringkasan KPI, tabel status berwarna kontras, baris total keseluruhan, nomor halaman, dan kolom tanda tangan penanggung jawab laboratorium (tersedia untuk Daftar Stok, Rencana Belanja, dan Analitik & Riwayat Transaksi).
+  - **Data CSV (UTF-8 BOM)**: Ekspor data mentah inventaris, rencana belanja, dan riwayat transaksi siap buka di Microsoft Excel / Google Sheets.
 
 ---
 
@@ -55,7 +57,7 @@ Selain status stok, LabStock juga menandai bahan yang sudah kedaluwarsa (`EXPIRE
 
 - **Frontend**: React 18, TypeScript 5, Vite 6
 - **Styling & Ikon**: Tailwind CSS v4 (`@tailwindcss/vite`), Lucide React
-- **Visualisasi Data**: Recharts
+- **Visualisasi & Laporan**: Recharts, jsPDF (`jspdf` + `jspdf-autotable`, dimuat secara *lazy* saat ekspor)
 - **Backend & Database**: Supabase (`@supabase/supabase-js`, PostgreSQL, Row Level Security, PL/pgSQL RPC)
 
 ---
@@ -92,8 +94,9 @@ LabStock/
 │   │   └── labstock.ts                    # Tipe domain & konstanta enum
 │   ├── utils/
 │   │   ├── analytics.ts                   # Agregasi KPI, kategori, belanja bulanan & suhu
-│   │   ├── csvExport.ts                   # Generator & pengunduh CSV UTF-8 BOM
+│   │   ├── csvExport.ts                   # Generator & pengunduh CSV UTF-8 BOM (stok, belanja & transaksi)
 │   │   ├── formatters.ts                  # Format IDR, angka & tanggal Indonesia
+│   │   ├── pdfExport.ts                   # Generator laporan PDF A4 Landscape kontras tinggi (lazy jsPDF)
 │   │   └── stockStatus.ts                 # Formula status stok, rekomendasi restock & kedaluwarsa
 │   ├── App.tsx
 │   ├── index.css

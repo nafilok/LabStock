@@ -39,6 +39,8 @@ import {
   type TransactionType,
 } from '../../types/labstock';
 import { computeMonthlySpending } from '../../utils/analytics';
+import { exportTransactionsToCsv } from '../../utils/csvExport';
+import { exportAnalyticsToPdf } from '../../utils/pdfExport';
 import {
   formatCompactIDR,
   formatDateTimeID,
@@ -48,6 +50,7 @@ import {
 } from '../../utils/formatters';
 import { CategoryBadge, TransactionTypeBadge } from '../common/Badges';
 import { EmptyState } from '../common/EmptyState';
+import { ExportMenu } from '../common/ExportMenu';
 
 export interface AnalyticsPageProps {
   onNavigateToInventory: () => void;
@@ -246,11 +249,13 @@ function StoragePieTooltip({ active, payload }: StorageTooltipProps) {
 
 export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
   const {
+    operatorName,
     products,
     transactions,
     transactionsWithProduct,
     analytics,
     loading,
+    addToast,
   } = useLabStock();
 
   // Chart interaction states
@@ -400,6 +405,78 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
     setVisibleCount(PAGE_SIZE);
   };
 
+  const analyticsFilterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (typeFilter !== 'ALL') {
+      const typeLabels: Record<TransactionType, string> = {
+        IN: 'Masuk (IN)',
+        OUT: 'Pemakaian (OUT)',
+        ADJUSTMENT: 'Penyesuaian',
+      };
+      parts.push(`Tipe: ${typeLabels[typeFilter]}`);
+    }
+    if (categoryFilter !== 'ALL') {
+      parts.push(`Kategori: ${categoryFilter}`);
+    }
+    if (searchQuery.trim()) {
+      parts.push(`Pencarian: "${searchQuery.trim()}"`);
+    }
+    return parts.length > 0 ? parts.join(' | ') : 'Semua Riwayat Transaksi';
+  }, [typeFilter, categoryFilter, searchQuery]);
+
+  const handleExportAnalyticsPdf = async () => {
+    if (filteredTransactions.length === 0 && products.length === 0) {
+      addToast({
+        type: 'warning',
+        title: 'Tidak Ada Data',
+        description:
+          'Belum ada data analitik atau transaksi untuk diekspor ke PDF.',
+      });
+      return;
+    }
+    try {
+      await exportAnalyticsToPdf(products, filteredTransactions, analytics, {
+        operatorName,
+        filterSummary: analyticsFilterSummary,
+      });
+      addToast({
+        type: 'success',
+        title: 'Laporan PDF Analitik Diunduh',
+        description: `Ringkasan kategori & ${filteredTransactions.length} log transaksi siap dicetak.`,
+      });
+    } catch {
+      addToast({
+        type: 'error',
+        title: 'Ekspor PDF Gagal',
+        description:
+          'Gagal menyiapkan dokumen PDF analitik. Silakan coba lagi.',
+      });
+    }
+  };
+
+  const handleExportTransactionsCsv = () => {
+    if (filteredTransactions.length === 0) {
+      addToast({
+        type: 'warning',
+        title: hasActiveTxFilters
+          ? 'Tidak Ada Transaksi Sesuai Filter'
+          : 'Riwayat Transaksi Kosong',
+        description: hasActiveTxFilters
+          ? 'Ubah atau reset filter transaksi untuk mengekspor CSV riwayat.'
+          : 'Belum ada transaksi stok yang dapat diekspor ke CSV.',
+      });
+      return;
+    }
+    exportTransactionsToCsv(filteredTransactions);
+    addToast({
+      type: 'success',
+      title: 'Riwayat CSV Diunduh',
+      description: hasActiveTxFilters
+        ? `${filteredTransactions.length} transaksi (sesuai filter) berhasil diekspor ke CSV.`
+        : `Seluruh ${filteredTransactions.length} riwayat transaksi berhasil diekspor ke CSV.`,
+    });
+  };
+
   const categoryMetricConfig = {
     assetValue: {
       dataKey: 'totalAssetValue' as const,
@@ -449,15 +526,29 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onNavigateToInventory}
-          className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 self-start sm:self-auto rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-400 transition-colors"
-        >
-          <Package className="h-4 w-4 text-teal-600" aria-hidden="true" />
-          <span>Lihat Daftar Stok</span>
-          <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+          <ExportMenu
+            label="Ekspor Laporan"
+            count={hasActiveTxFilters ? filteredTransactions.length : undefined}
+            disabled={filteredTransactions.length === 0 && products.length === 0}
+            disabledReason="Belum ada data analitik atau transaksi"
+            onExportPdf={handleExportAnalyticsPdf}
+            onExportCsv={handleExportTransactionsCsv}
+            align="right"
+          />
+          <button
+            type="button"
+            onClick={onNavigateToInventory}
+            className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-400 transition-colors"
+          >
+            <Package className="h-4 w-4 text-teal-600" aria-hidden="true" />
+            <span>Lihat Daftar Stok</span>
+            <ArrowRight
+              className="h-3.5 w-3.5 text-slate-400"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
       </header>
 
       {/* Compact Analytical Summary Strip */}

@@ -1,4 +1,9 @@
-import type { Product, RestockPlanWithProduct } from '../types/labstock';
+import type {
+  Product,
+  RestockPlanWithProduct,
+  StockTransactionWithProduct,
+  TransactionType,
+} from '../types/labstock';
 import { formatDateID, formatDateTimeID, toISODateLocal } from './formatters';
 import {
   getProductAssetValue,
@@ -90,6 +95,11 @@ export function buildRestockPlansCsv(plans: RestockPlanWithProduct[]): string {
 
   const rows = plans.map((plan) => {
     const p = plan.product;
+    const unitPrice =
+      plan.status === 'RECEIVED' && plan.target_qty > 0
+        ? plan.estimated_cost / plan.target_qty
+        : (p?.unit_price ?? 0);
+
     return [
       plan.id.slice(0, 8).toUpperCase(),
       p?.name ?? 'Produk Terhapus',
@@ -100,7 +110,7 @@ export function buildRestockPlansCsv(plans: RestockPlanWithProduct[]): string {
       p?.min_stock ?? 0,
       plan.target_qty,
       p?.unit ?? '-',
-      p?.unit_price ?? 0,
+      unitPrice,
       plan.estimated_cost,
       plan.status,
       formatDateTimeID(plan.created_at),
@@ -138,4 +148,59 @@ export function exportRestockPlansToCsv(
   const dateTag = toISODateLocal(new Date());
   const csv = buildRestockPlansCsv(plans);
   downloadCsv(csv, filename ?? `LabStock_Rencana_Belanja_${dateTag}.csv`);
+}
+
+function getTransactionTypeCsvLabel(type: TransactionType): string {
+  switch (type) {
+    case 'IN':
+      return 'Masuk (IN)';
+    case 'OUT':
+      return 'Pemakaian (OUT)';
+    case 'ADJUSTMENT':
+      return 'Penyesuaian (ADJUSTMENT)';
+  }
+}
+
+export function buildTransactionsCsv(
+  transactions: StockTransactionWithProduct[],
+): string {
+  const headers = [
+    'Tanggal & Waktu',
+    'Nama Barang',
+    'SKU',
+    'Kategori',
+    'Tipe Transaksi',
+    'Jumlah',
+    'Satuan',
+    'Harga Satuan Saat Transaksi (IDR)',
+    'Total Nilai (IDR)',
+    'Catatan',
+  ];
+
+  const rows = transactions.map((tx) => {
+    const p = tx.product;
+    return [
+      formatDateTimeID(tx.created_at),
+      p?.name ?? 'Produk Terhapus',
+      p?.sku ?? '',
+      p?.category ?? '-',
+      getTransactionTypeCsvLabel(tx.transaction_type),
+      tx.quantity,
+      p?.unit ?? '-',
+      tx.unit_price_at_time,
+      tx.total_cost,
+      tx.notes ?? '',
+    ];
+  });
+
+  return buildCsvDocument(headers, rows);
+}
+
+export function exportTransactionsToCsv(
+  transactions: StockTransactionWithProduct[],
+  filename?: string,
+): void {
+  const dateTag = toISODateLocal(new Date());
+  const csv = buildTransactionsCsv(transactions);
+  downloadCsv(csv, filename ?? `LabStock_Riwayat_Transaksi_${dateTag}.csv`);
 }

@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
-  Download,
   ExternalLink,
   Loader2,
   Lock,
@@ -26,6 +25,7 @@ import type {
   RestockStatus,
 } from '../../types/labstock';
 import { exportRestockPlansToCsv } from '../../utils/csvExport';
+import { exportRestockPlansToPdf } from '../../utils/pdfExport';
 import {
   formatDateTimeID,
   formatIDR,
@@ -45,6 +45,7 @@ import {
 } from '../common/Badges';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { EmptyState } from '../common/EmptyState';
+import { ExportMenu } from '../common/ExportMenu';
 
 export interface AlertsRestockPageProps {
   onNavigateToInventory: (productId?: string) => void;
@@ -224,6 +225,7 @@ export function AlertsRestockPage({
   onNavigateToInventory,
 }: AlertsRestockPageProps) {
   const {
+    operatorName,
     products,
     restockPlansWithProduct,
     activeRestockProductIds,
@@ -600,6 +602,55 @@ export function AlertsRestockPage({
     }
   };
 
+  const restockFilterSummary = useMemo(() => {
+    switch (planStatusFilter) {
+      case 'PENDING':
+        return 'Status: Menunggu (PENDING)';
+      case 'ORDERED':
+        return 'Status: Dipesan (ORDERED)';
+      case 'RECEIVED':
+        return 'Status: Diterima (RECEIVED)';
+      default:
+        return 'Semua Rencana Belanja';
+    }
+  }, [planStatusFilter]);
+
+  const handleExportPlansPdf = async () => {
+    const isFiltered = planStatusFilter !== 'ALL';
+    if (filteredPlans.length === 0) {
+      addToast({
+        type: 'warning',
+        title: isFiltered
+          ? 'Tidak Ada Rencana Sesuai Filter'
+          : 'Daftar Rencana Kosong',
+        description: isFiltered
+          ? 'Ubah filter status rencana belanja untuk mengekspor laporan yang tersedia.'
+          : 'Belum ada rencana belanja untuk diekspor ke PDF.',
+      });
+      return;
+    }
+    try {
+      await exportRestockPlansToPdf(filteredPlans, {
+        operatorName,
+        filterSummary: restockFilterSummary,
+      });
+      addToast({
+        type: 'success',
+        title: 'Laporan PDF Rencana Diunduh',
+        description: isFiltered
+          ? `${filteredPlans.length} rencana belanja (${restockFilterSummary}) siap dicetak dalam format PDF.`
+          : `Seluruh ${filteredPlans.length} rencana belanja siap dicetak dalam format PDF.`,
+      });
+    } catch {
+      addToast({
+        type: 'error',
+        title: 'Ekspor PDF Gagal',
+        description:
+          'Gagal menyiapkan dokumen PDF rencana belanja. Silakan coba lagi.',
+      });
+    }
+  };
+
   const handleExportPlans = () => {
     const isFiltered = planStatusFilter !== 'ALL';
     if (filteredPlans.length === 0) {
@@ -620,7 +671,7 @@ export function AlertsRestockPage({
       title: 'Rencana Belanja Diekspor',
       description: isFiltered
         ? `${filteredPlans.length} rencana belanja (sesuai filter ${planStatusFilter}) berhasil diunduh sebagai CSV.`
-        : `${filteredPlans.length} seluruh rencana belanja berhasil diunduh sebagai CSV.`,
+        : `Seluruh ${filteredPlans.length} rencana belanja berhasil diunduh sebagai CSV.`,
     });
   };
 
@@ -702,9 +753,9 @@ export function AlertsRestockPage({
       {/* Prominent Total Estimasi Biaya Belanja Summary Card */}
       <section
         aria-label="Ringkasan Total Estimasi Biaya Belanja"
-        className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)]"
+        className="rounded-2xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06)]"
       >
-        <div className="bg-gradient-to-r from-teal-700 via-teal-700 to-teal-800 px-5 py-4 sm:px-6 sm:py-5 text-white">
+        <div className="rounded-t-2xl bg-gradient-to-r from-teal-700 via-teal-700 to-teal-800 px-5 py-4 sm:px-6 sm:py-5 text-white">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-100">
@@ -726,30 +777,34 @@ export function AlertsRestockPage({
                 type="button"
                 onClick={() => setShowManualAdd((prev) => !prev)}
                 disabled={products.length === 0}
-                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-teal-800 shadow-xs hover:bg-teal-50 transition-colors disabled:opacity-50"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-teal-800 shadow-xs hover:bg-teal-50 transition-colors disabled:opacity-50"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>Tambah Barang ke Rencana</span>
               </button>
-              <button
-                type="button"
-                onClick={handleExportPlans}
-                disabled={filteredPlans.length === 0}
-                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-white/20 transition-colors disabled:opacity-45 disabled:cursor-not-allowed tabular-nums"
-              >
-                <Download className="h-4 w-4" aria-hidden="true" />
-                <span>
-                  {planStatusFilter === 'ALL'
-                    ? 'Ekspor Rencana CSV'
-                    : `Ekspor CSV (${filteredPlans.length})`}
-                </span>
-              </button>
+              <div className="text-slate-900">
+                <ExportMenu
+                  label="Ekspor Rencana"
+                  count={
+                    planStatusFilter !== 'ALL' ? filteredPlans.length : undefined
+                  }
+                  disabled={filteredPlans.length === 0}
+                  disabledReason={
+                    planStatusFilter !== 'ALL'
+                      ? 'Tidak ada rencana pada filter status ini'
+                      : 'Belum ada rencana belanja'
+                  }
+                  onExportPdf={handleExportPlansPdf}
+                  onExportCsv={handleExportPlans}
+                  align="right"
+                />
+              </div>
             </div>
           </div>
         </div>
 
         {/* Status Breakdown Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 bg-white">
+        <div className="rounded-b-2xl grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 bg-white">
           <div className="flex items-center justify-between gap-3 px-5 py-3.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 border border-amber-200/70">

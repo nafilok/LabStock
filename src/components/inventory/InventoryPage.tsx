@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Download,
   Filter,
   Package,
   Plus,
@@ -19,6 +18,7 @@ import {
   type TransactionType,
 } from '../../types/labstock';
 import { exportInventoryToCsv } from '../../utils/csvExport';
+import { exportInventoryToPdf } from '../../utils/pdfExport';
 import { formatIDR } from '../../utils/formatters';
 import {
   getProductAssetValue,
@@ -27,6 +27,7 @@ import {
 } from '../../utils/stockStatus';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { EmptyState } from '../common/EmptyState';
+import { ExportMenu } from '../common/ExportMenu';
 import { ProductCardList } from './ProductCardList';
 import {
   ProductTable,
@@ -58,7 +59,7 @@ export function InventoryPage({
   onOpenAddProduct,
   onEditProduct,
 }: InventoryPageProps) {
-  const { products, loading, mutating, deleteProduct, addToast } =
+  const { products, operatorName, loading, mutating, deleteProduct, addToast } =
     useLabStock();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -218,6 +219,77 @@ export function InventoryPage({
     [filteredAndSortedProducts],
   );
 
+  const filterSummary = useMemo(() => {
+    if (!hasActiveFilters) {
+      return 'Seluruh Inventaris Laboratorium';
+    }
+    const parts: string[] = [];
+    if (categoryFilter !== 'ALL') {
+      parts.push(`Kategori: ${categoryFilter}`);
+    }
+    if (tempFilter === 'COLD_ALL') {
+      parts.push('Suhu: Cold Storage');
+    } else if (tempFilter !== 'ALL') {
+      parts.push(`Suhu: ${tempFilter}`);
+    }
+    if (statusFilter !== 'ALL') {
+      const statusLabel =
+        statusFilter === 'CRITICAL'
+          ? 'Kritis / Habis'
+          : statusFilter === 'WARNING'
+            ? 'Menipis'
+            : 'Aman';
+      parts.push(`Status: ${statusLabel}`);
+    }
+    if (searchQuery.trim() !== '') {
+      parts.push(`Cari: "${searchQuery.trim()}"`);
+    }
+    return parts.join(' | ');
+  }, [
+    hasActiveFilters,
+    categoryFilter,
+    tempFilter,
+    statusFilter,
+    searchQuery,
+  ]);
+
+  const handleExportPdf = async () => {
+    const target = filteredAndSortedProducts;
+    if (target.length === 0) {
+      addToast({
+        type: 'warning',
+        title: 'Tidak Ada Data untuk Diekspor',
+        description: hasActiveFilters
+          ? 'Filter aktif tidak menghasilkan barang apa pun. Reset filter untuk mengekspor seluruh inventaris.'
+          : 'Tambahkan barang terlebih dahulu sebelum ekspor PDF.',
+      });
+      return;
+    }
+
+    try {
+      await exportInventoryToPdf(target, {
+        operatorName,
+        filterSummary,
+      });
+      addToast({
+        type: 'success',
+        title: 'Laporan PDF Diunduh',
+        description: hasActiveFilters
+          ? `${target.length} item hasil filter (dari ${products.length} total barang) diunduh dalam format PDF siap cetak.`
+          : `${target.length} item seluruh inventaris diunduh dalam format PDF siap cetak.`,
+      });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Ekspor PDF Gagal',
+        description:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Gagal menyiapkan dokumen PDF inventaris.',
+      });
+    }
+  };
+
   const handleExportCsv = () => {
     const target = filteredAndSortedProducts;
     if (target.length === 0) {
@@ -266,29 +338,24 @@ export function InventoryPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleExportCsv}
+          <ExportMenu
+            label="Ekspor Laporan"
+            count={hasActiveFilters ? filteredAndSortedProducts.length : undefined}
             disabled={filteredAndSortedProducts.length === 0}
-            title={
+            disabledReason={
               hasActiveFilters
-                ? `Ekspor ${filteredAndSortedProducts.length} barang sesuai filter aktif`
-                : 'Ekspor seluruh daftar stok ke CSV'
+                ? 'Filter aktif tidak menghasilkan barang apa pun'
+                : 'Belum ada data barang untuk diekspor'
             }
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Download className="h-4 w-4 text-slate-500" aria-hidden="true" />
-            <span className="tabular-nums">
-              {hasActiveFilters
-                ? `Ekspor CSV (${filteredAndSortedProducts.length})`
-                : 'Ekspor CSV'}
-            </span>
-          </button>
+            onExportPdf={handleExportPdf}
+            onExportCsv={handleExportCsv}
+            align="right"
+          />
 
           <button
             type="button"
             onClick={onOpenAddProduct}
-            className="hidden md:inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-teal-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
+            className="hidden md:inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-teal-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Tambah Barang</span>

@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
   BellRing,
   CheckCircle2,
-  Download,
   History,
   Loader2,
   Package,
@@ -33,6 +32,7 @@ import type {
   ProductCategory,
 } from '../../types/labstock';
 import { exportInventoryToCsv } from '../../utils/csvExport';
+import { exportInventoryToPdf } from '../../utils/pdfExport';
 import {
   formatCompactIDR,
   formatDateTimeID,
@@ -53,6 +53,7 @@ import {
   TransactionTypeBadge,
 } from '../common/Badges';
 import { EmptyState } from '../common/EmptyState';
+import { ExportMenu } from '../common/ExportMenu';
 
 export interface DashboardPageProps {
   onNavigate: (
@@ -135,6 +136,7 @@ export function DashboardPage({
   onOpenAddProduct,
 }: DashboardPageProps) {
   const {
+    operatorName,
     products,
     transactionsWithProduct,
     activeRestockProductIds,
@@ -220,6 +222,34 @@ export function DashboardPage({
     }
   };
 
+  const handleExportInventoryPdf = async () => {
+    if (products.length === 0) {
+      addToast({
+        type: 'warning',
+        title: 'Tidak Ada Data',
+        description: 'Belum ada barang di inventaris untuk diekspor ke PDF.',
+      });
+      return;
+    }
+    try {
+      await exportInventoryToPdf(products, {
+        operatorName,
+        filterSummary: 'Seluruh Inventaris Laboratorium',
+      });
+      addToast({
+        type: 'success',
+        title: 'Laporan PDF Diunduh',
+        description: `${products.length} data barang inventaris siap dicetak dalam format PDF.`,
+      });
+    } catch {
+      addToast({
+        type: 'error',
+        title: 'Ekspor PDF Gagal',
+        description: 'Gagal menyiapkan dokumen PDF. Silakan coba lagi.',
+      });
+    }
+  };
+
   const handleExportInventory = () => {
     if (products.length === 0) {
       addToast({
@@ -302,18 +332,18 @@ export function DashboardPage({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleExportInventory}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
-          >
-            <Download className="h-4 w-4 text-slate-500" aria-hidden="true" />
-            <span>Ekspor CSV</span>
-          </button>
+          <ExportMenu
+            label="Ekspor Laporan"
+            disabled={products.length === 0}
+            disabledReason="Belum ada barang di inventaris"
+            onExportPdf={handleExportInventoryPdf}
+            onExportCsv={handleExportInventory}
+            align="right"
+          />
           <button
             type="button"
             onClick={onOpenAddProduct}
-            className="hidden md:inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-teal-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
+            className="hidden md:inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-teal-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Tambah Barang</span>
