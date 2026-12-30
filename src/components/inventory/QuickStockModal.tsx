@@ -79,9 +79,11 @@ export function QuickStockModal({
   if (!product) return null;
 
   const isBusy = submitting || mutating;
-  const parsedQty = Number(quantity);
-  const parsedTarget = Number(adjustmentTarget);
-  const parsedUnitPrice = Number(unitPrice);
+  const parsedQty = quantity.trim() === '' ? Number.NaN : Number(quantity);
+  const parsedTarget =
+    adjustmentTarget.trim() === '' ? Number.NaN : Number(adjustmentTarget);
+  const parsedUnitPrice =
+    unitPrice.trim() === '' ? Number.NaN : Number(unitPrice);
 
   const validQty = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 0;
   const validTarget =

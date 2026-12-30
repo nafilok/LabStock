@@ -42,9 +42,36 @@ function cleanOptionalText(value: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function toNumber(value: unknown, fallback = 0): number {
+function parseFiniteNonNegative(value: unknown, fieldLabel: string): number {
+  if (value === null || value === undefined || value === '') {
+    throw new Error(`${fieldLabel} wajib berupa angka yang valid.`);
+  }
   const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
+  if (!Number.isFinite(n)) {
+    throw new Error(`${fieldLabel} harus berupa angka yang valid.`);
+  }
+  if (n < 0) {
+    throw new Error(`${fieldLabel} tidak boleh negatif.`);
+  }
+  return n;
+}
+
+function parseFinitePositive(value: unknown, fieldLabel: string): number {
+  const n = parseFiniteNonNegative(value, fieldLabel);
+  if (n <= 0) {
+    throw new Error(`${fieldLabel} harus lebih dari 0.`);
+  }
+  return n;
+}
+
+function parseOptionalNonNegative(
+  value: unknown,
+  fieldLabel: string,
+): number | null {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  return parseFiniteNonNegative(value, fieldLabel);
 }
 
 export class DemoLabStockRepository implements LabStockRepository {
@@ -191,12 +218,12 @@ export class DemoLabStockRepository implements LabStockRepository {
       throw new Error('Nama barang wajib diisi.');
     }
 
-    const currentStock = toNumber(input.current_stock);
-    const minStock = toNumber(input.min_stock);
-    const unitPrice = toNumber(input.unit_price);
-    if (currentStock < 0 || minStock < 0 || unitPrice < 0) {
-      throw new Error('Nilai stok dan harga satuan tidak boleh negatif.');
-    }
+    const currentStock = parseFiniteNonNegative(
+      input.current_stock,
+      'Stok saat ini',
+    );
+    const minStock = parseFiniteNonNegative(input.min_stock, 'Stok minimum');
+    const unitPrice = parseFiniteNonNegative(input.unit_price, 'Harga satuan');
 
     const nowIso = new Date().toISOString();
     const created: Product = {
@@ -237,20 +264,16 @@ export class DemoLabStockRepository implements LabStockRepository {
 
     const nextStock =
       input.current_stock !== undefined
-        ? toNumber(input.current_stock)
+        ? parseFiniteNonNegative(input.current_stock, 'Stok saat ini')
         : current.current_stock;
     const nextMin =
       input.min_stock !== undefined
-        ? toNumber(input.min_stock)
+        ? parseFiniteNonNegative(input.min_stock, 'Stok minimum')
         : current.min_stock;
     const nextPrice =
       input.unit_price !== undefined
-        ? toNumber(input.unit_price)
+        ? parseFiniteNonNegative(input.unit_price, 'Harga satuan')
         : current.unit_price;
-
-    if (nextStock < 0 || nextMin < 0 || nextPrice < 0) {
-      throw new Error('Nilai stok dan harga satuan tidak boleh negatif.');
-    }
 
     const updated: Product = {
       ...current,
@@ -306,15 +329,11 @@ export class DemoLabStockRepository implements LabStockRepository {
     }
 
     const product = data.products[idx];
-    const effectivePrice =
-      input.unit_price_at_time !== undefined &&
-      input.unit_price_at_time !== null
-        ? toNumber(input.unit_price_at_time)
-        : product.unit_price;
-
-    if (effectivePrice < 0) {
-      throw new Error('Harga satuan tidak boleh negatif.');
-    }
+    const overridePrice = parseOptionalNonNegative(
+      input.unit_price_at_time,
+      'Harga satuan',
+    );
+    const effectivePrice = overridePrice ?? product.unit_price;
 
     const trimmedNotes = cleanOptionalText(input.notes);
     let newStock = product.current_stock;
@@ -322,17 +341,11 @@ export class DemoLabStockRepository implements LabStockRepository {
     let finalNotes = trimmedNotes;
 
     if (input.transaction_type === 'IN') {
-      const qty = toNumber(input.quantity);
-      if (qty <= 0) {
-        throw new Error('Jumlah barang masuk harus lebih dari 0.');
-      }
+      const qty = parseFinitePositive(input.quantity, 'Jumlah barang masuk');
       newStock = product.current_stock + qty;
       loggedQty = qty;
     } else if (input.transaction_type === 'OUT') {
-      const qty = toNumber(input.quantity);
-      if (qty <= 0) {
-        throw new Error('Jumlah pemakaian harus lebih dari 0.');
-      }
+      const qty = parseFinitePositive(input.quantity, 'Jumlah pemakaian');
       if (product.current_stock < qty) {
         throw new Error(
           `Stok tidak mencukupi. Stok tersedia: ${product.current_stock} ${product.unit}.`,
@@ -341,16 +354,10 @@ export class DemoLabStockRepository implements LabStockRepository {
       newStock = product.current_stock - qty;
       loggedQty = qty;
     } else if (input.transaction_type === 'ADJUSTMENT') {
-      if (
-        input.adjustment_target === undefined ||
-        input.adjustment_target === null ||
-        toNumber(input.adjustment_target, -1) < 0
-      ) {
-        throw new Error(
-          'Target stok penyesuaian wajib diisi dan tidak boleh negatif.',
-        );
-      }
-      const target = toNumber(input.adjustment_target);
+      const target = parseFiniteNonNegative(
+        input.adjustment_target,
+        'Target stok penyesuaian',
+      );
       const delta = target - product.current_stock;
       if (delta === 0) {
         throw new Error(
@@ -419,15 +426,15 @@ export class DemoLabStockRepository implements LabStockRepository {
       throw new Error('Produk untuk rencana belanja tidak ditemukan.');
     }
 
-    const targetQty = toNumber(input.target_qty);
-    if (targetQty <= 0) {
-      throw new Error('Target jumlah pembelian harus lebih dari 0.');
-    }
-
-    const estimatedCost =
-      input.estimated_cost !== undefined
-        ? Math.max(0, toNumber(input.estimated_cost))
-        : targetQty * product.unit_price;
+    const targetQty = parseFinitePositive(
+      input.target_qty,
+      'Target jumlah pembelian',
+    );
+    const customEstimatedCost = parseOptionalNonNegative(
+      input.estimated_cost,
+      'Estimasi biaya',
+    );
+    const estimatedCost = customEstimatedCost ?? targetQty * product.unit_price;
 
     const created: RestockPlan = {
       id: generateUuid(),
@@ -468,15 +475,12 @@ export class DemoLabStockRepository implements LabStockRepository {
     const product = data.products.find((p) => p.id === current.product_id);
     const nextQty =
       input.target_qty !== undefined
-        ? toNumber(input.target_qty)
+        ? parseFinitePositive(input.target_qty, 'Target jumlah pembelian')
         : current.target_qty;
-    if (nextQty <= 0) {
-      throw new Error('Target jumlah pembelian harus lebih dari 0.');
-    }
 
     const nextEstimatedCost =
       input.estimated_cost !== undefined
-        ? Math.max(0, toNumber(input.estimated_cost))
+        ? parseFiniteNonNegative(input.estimated_cost, 'Estimasi biaya')
         : input.target_qty !== undefined && product
           ? nextQty * product.unit_price
           : current.estimated_cost;
@@ -522,15 +526,11 @@ export class DemoLabStockRepository implements LabStockRepository {
     }
 
     const product = data.products[prodIdx];
-    const effectivePrice =
-      options?.actualUnitPrice !== undefined &&
-      options?.actualUnitPrice !== null
-        ? toNumber(options.actualUnitPrice)
-        : product.unit_price;
-
-    if (effectivePrice < 0) {
-      throw new Error('Harga satuan aktual tidak boleh negatif.');
-    }
+    const overridePrice = parseOptionalNonNegative(
+      options?.actualUnitPrice,
+      'Harga satuan aktual',
+    );
+    const effectivePrice = overridePrice ?? product.unit_price;
 
     const nowIso = new Date().toISOString();
     const finalNotes =

@@ -61,6 +61,21 @@ function getErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+function areUsersEqual(
+  a: UserProfile | null,
+  b: UserProfile | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.email === b.email &&
+    a.displayName === b.displayName &&
+    a.roleLabel === b.roleLabel &&
+    a.isDemo === b.isDemo
+  );
+}
+
 export interface LabStockContextValue {
   mode: AppMode;
   isSupabaseConfigured: boolean;
@@ -134,11 +149,16 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
     new Map(),
   );
   const loadSeqRef = useRef(0);
+  const sessionSeqRef = useRef(0);
 
   const repo: LabStockRepository =
     mode === 'supabase' && isSupabaseConfigured
       ? supabaseRepository
       : demoRepository;
+
+  const setUserStable = useCallback((nextUser: UserProfile | null) => {
+    setUser((prev) => (areUsersEqual(prev, nextUser) ? prev : nextUser));
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     const timer = toastTimersRef.current.get(id);
@@ -215,36 +235,39 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
   // Restore initial auth session & subscribe to auth state changes for active repo
   useEffect(() => {
     let active = true;
-    setAuthReady(false);
+    const seq = ++sessionSeqRef.current;
 
     repo
       .getSession()
       .then((sessionUser) => {
-        if (!active) return;
-        setUser(sessionUser);
+        if (!active || seq !== sessionSeqRef.current) return;
+        setUserStable(sessionUser);
         setAuthReady(true);
       })
       .catch(() => {
-        if (!active) return;
-        setUser(null);
+        if (!active || seq !== sessionSeqRef.current) return;
+        setUserStable(null);
         setAuthReady(true);
       });
 
     const unsubscribe = repo.onAuthStateChange((nextUser) => {
       if (!active) return;
-      setUser(nextUser);
+      setUserStable(nextUser);
     });
 
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [repo]);
+  }, [repo, setUserStable]);
 
-  // Load workspace datasets whenever authenticated user or active repo changes
+  const userId = user?.id ?? null;
+
+  // Load workspace datasets whenever authenticated userId or active repo changes
   useEffect(() => {
     if (!authReady) return;
-    if (!user) {
+    if (!userId) {
+      loadSeqRef.current += 1;
       setProducts([]);
       setTransactions([]);
       setRestockPlans([]);
@@ -252,12 +275,12 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
       return;
     }
     void loadAllFromRepo(repo);
-  }, [authReady, user, repo, loadAllFromRepo]);
+  }, [authReady, userId, repo, loadAllFromRepo]);
 
   const refreshData = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     await loadAllFromRepo(repo);
-  }, [user, repo, loadAllFromRepo]);
+  }, [userId, repo, loadAllFromRepo]);
 
   const signIn = useCallback(
     async (email: string, password: string): Promise<UserProfile> => {
@@ -269,10 +292,13 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
       }
       setMutating(true);
       try {
+        // Await Supabase auth first so repo switch never races an in-flight login
+        const profile = await supabaseRepository.signIn(email, password);
+        sessionSeqRef.current += 1;
         writePersistedMode('supabase');
         setMode('supabase');
-        const profile = await supabaseRepository.signIn(email, password);
-        setUser(profile);
+        setUserStable(profile);
+        setAuthReady(true);
         addToast({
           type: 'success',
           title: 'Berhasil Masuk',
@@ -287,7 +313,7 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
         setMutating(false);
       }
     },
-    [addToast],
+    [addToast, setUserStable],
   );
 
   const signUp = useCallback(
@@ -304,15 +330,18 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
       }
       setMutating(true);
       try {
-        writePersistedMode('supabase');
-        setMode('supabase');
+        // Await Supabase signUp first before updating mode/user state
         const result = await supabaseRepository.signUp(
           email,
           password,
           displayName,
         );
         if (result.user) {
-          setUser(result.user);
+          sessionSeqRef.current += 1;
+          writePersistedMode('supabase');
+          setMode('supabase');
+          setUserStable(result.user);
+          setAuthReady(true);
           addToast({
             type: 'success',
             title: 'Akun Berhasil Dibuat',
@@ -336,14 +365,16 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
         setMutating(false);
       }
     },
-    [addToast],
+    [addToast, setUserStable],
   );
 
   const signOut = useCallback(async () => {
     setMutating(true);
     try {
       await repo.signOut();
-      setUser(null);
+      sessionSeqRef.current += 1;
+      loadSeqRef.current += 1;
+      setUserStable(null);
       setProducts([]);
       setTransactions([]);
       setRestockPlans([]);
@@ -359,18 +390,21 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
     } finally {
       setMutating(false);
     }
-  }, [repo, addToast]);
+  }, [repo, addToast, setUserStable]);
 
   const enterDemoMode = useCallback(async () => {
     setMutating(true);
     try {
-      writePersistedMode('demo');
-      setMode('demo');
+      // Await demo signIn first so localStorage session is active before mode flips
       const demoProfile = await demoRepository.signIn(
         'analis@labstock.demo',
         'demo',
       );
-      setUser(demoProfile);
+      sessionSeqRef.current += 1;
+      writePersistedMode('demo');
+      setMode('demo');
+      setUserStable(demoProfile);
+      setAuthReady(true);
       addToast({
         type: 'success',
         title: 'Mode Demo Interaktif Aktif',
@@ -380,24 +414,26 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
     } finally {
       setMutating(false);
     }
-  }, [addToast]);
+  }, [addToast, setUserStable]);
 
   const switchToSupabaseAuth = useCallback(async () => {
     setMutating(true);
     try {
       await demoRepository.signOut();
+      sessionSeqRef.current += 1;
+      loadSeqRef.current += 1;
+      setUserStable(null);
+      setProducts([]);
+      setTransactions([]);
+      setRestockPlans([]);
       if (isSupabaseConfigured) {
         writePersistedMode('supabase');
         setMode('supabase');
       }
-      setUser(null);
-      setProducts([]);
-      setTransactions([]);
-      setRestockPlans([]);
     } finally {
       setMutating(false);
     }
-  }, []);
+  }, [setUserStable]);
 
   const resetDemoData = useCallback(async () => {
     if (mode !== 'demo') return;

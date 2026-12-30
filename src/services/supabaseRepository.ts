@@ -35,6 +35,38 @@ function toNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function parseFiniteNonNegative(value: unknown, fieldLabel: string): number {
+  if (value === null || value === undefined || value === '') {
+    throw new Error(`${fieldLabel} wajib berupa angka yang valid.`);
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n)) {
+    throw new Error(`${fieldLabel} harus berupa angka yang valid.`);
+  }
+  if (n < 0) {
+    throw new Error(`${fieldLabel} tidak boleh negatif.`);
+  }
+  return n;
+}
+
+function parseFinitePositive(value: unknown, fieldLabel: string): number {
+  const n = parseFiniteNonNegative(value, fieldLabel);
+  if (n <= 0) {
+    throw new Error(`${fieldLabel} harus lebih dari 0.`);
+  }
+  return n;
+}
+
+function parseOptionalNonNegative(
+  value: unknown,
+  fieldLabel: string,
+): number | null {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  return parseFiniteNonNegative(value, fieldLabel);
+}
+
 function cleanOptionalText(value: string | null | undefined): string | null {
   if (value === undefined || value === null) return null;
   const trimmed = value.trim();
@@ -230,6 +262,13 @@ export class SupabaseLabStockRepository implements LabStockRepository {
       throw new Error('Nama barang wajib diisi.');
     }
 
+    const currentStock = parseFiniteNonNegative(
+      input.current_stock,
+      'Stok saat ini',
+    );
+    const minStock = parseFiniteNonNegative(input.min_stock, 'Stok minimum');
+    const unitPrice = parseFiniteNonNegative(input.unit_price, 'Harga satuan');
+
     const payload = {
       name: trimmedName,
       sku: cleanOptionalText(input.sku),
@@ -238,9 +277,9 @@ export class SupabaseLabStockRepository implements LabStockRepository {
       storage_temp: input.storage_temp,
       storage_notes: cleanOptionalText(input.storage_notes),
       unit: input.unit,
-      current_stock: Math.max(0, toNumber(input.current_stock)),
-      min_stock: Math.max(0, toNumber(input.min_stock)),
-      unit_price: Math.max(0, toNumber(input.unit_price)),
+      current_stock: currentStock,
+      min_stock: minStock,
+      unit_price: unitPrice,
       expired_date: cleanOptionalText(input.expired_date),
     };
 
@@ -278,13 +317,19 @@ export class SupabaseLabStockRepository implements LabStockRepository {
     }
     if (input.unit !== undefined) patch.unit = input.unit;
     if (input.current_stock !== undefined) {
-      patch.current_stock = Math.max(0, toNumber(input.current_stock));
+      patch.current_stock = parseFiniteNonNegative(
+        input.current_stock,
+        'Stok saat ini',
+      );
     }
     if (input.min_stock !== undefined) {
-      patch.min_stock = Math.max(0, toNumber(input.min_stock));
+      patch.min_stock = parseFiniteNonNegative(input.min_stock, 'Stok minimum');
     }
     if (input.unit_price !== undefined) {
-      patch.unit_price = Math.max(0, toNumber(input.unit_price));
+      patch.unit_price = parseFiniteNonNegative(
+        input.unit_price,
+        'Harga satuan',
+      );
     }
     if (input.expired_date !== undefined) {
       patch.expired_date = cleanOptionalText(input.expired_date);
@@ -316,21 +361,32 @@ export class SupabaseLabStockRepository implements LabStockRepository {
   ): Promise<StockMovementResult> {
     const client = requireClient();
     const isAdjustment = input.transaction_type === 'ADJUSTMENT';
+    const parsedUnitPrice = parseOptionalNonNegative(
+      input.unit_price_at_time,
+      'Harga satuan',
+    );
+    const parsedQuantity = isAdjustment
+      ? 0
+      : parseFinitePositive(
+          input.quantity,
+          input.transaction_type === 'IN'
+            ? 'Jumlah barang masuk'
+            : 'Jumlah pemakaian',
+        );
+    const parsedAdjustmentTarget = isAdjustment
+      ? parseFiniteNonNegative(
+          input.adjustment_target,
+          'Target stok penyesuaian',
+        )
+      : null;
 
     const { data, error } = await client.rpc('record_stock_movement', {
       p_product_id: input.product_id,
       p_transaction_type: input.transaction_type,
-      p_quantity: isAdjustment ? 0 : toNumber(input.quantity),
-      p_unit_price:
-        input.unit_price_at_time !== undefined &&
-        input.unit_price_at_time !== null
-          ? toNumber(input.unit_price_at_time)
-          : null,
+      p_quantity: parsedQuantity,
+      p_unit_price: parsedUnitPrice,
       p_notes: cleanOptionalText(input.notes),
-      p_adjustment_target:
-        isAdjustment && input.adjustment_target !== undefined
-          ? toNumber(input.adjustment_target)
-          : null,
+      p_adjustment_target: parsedAdjustmentTarget,
     });
 
     if (error || !data) {
@@ -383,15 +439,15 @@ export class SupabaseLabStockRepository implements LabStockRepository {
     input: CreateRestockPlanInput,
   ): Promise<RestockPlan> {
     const client = requireClient();
-    const targetQty = toNumber(input.target_qty);
-    if (targetQty <= 0) {
-      throw new Error('Target jumlah pembelian harus lebih dari 0.');
-    }
+    const targetQty = parseFinitePositive(
+      input.target_qty,
+      'Target jumlah pembelian',
+    );
 
-    let estimatedCost =
-      input.estimated_cost !== undefined
-        ? Math.max(0, toNumber(input.estimated_cost))
-        : null;
+    let estimatedCost = parseOptionalNonNegative(
+      input.estimated_cost,
+      'Estimasi biaya',
+    );
 
     if (estimatedCost === null) {
       const { data: prod, error: prodError } = await client
@@ -438,10 +494,10 @@ export class SupabaseLabStockRepository implements LabStockRepository {
 
     const patch: Record<string, unknown> = {};
     if (input.target_qty !== undefined) {
-      const qty = toNumber(input.target_qty);
-      if (qty <= 0) {
-        throw new Error('Target jumlah pembelian harus lebih dari 0.');
-      }
+      const qty = parseFinitePositive(
+        input.target_qty,
+        'Target jumlah pembelian',
+      );
       patch.target_qty = qty;
 
       if (input.estimated_cost === undefined) {
@@ -464,7 +520,10 @@ export class SupabaseLabStockRepository implements LabStockRepository {
     }
 
     if (input.estimated_cost !== undefined) {
-      patch.estimated_cost = Math.max(0, toNumber(input.estimated_cost));
+      patch.estimated_cost = parseFiniteNonNegative(
+        input.estimated_cost,
+        'Estimasi biaya',
+      );
     }
     if (input.status !== undefined) {
       patch.status = input.status;
@@ -496,13 +555,13 @@ export class SupabaseLabStockRepository implements LabStockRepository {
     options?: ReceiveRestockPlanOptions,
   ): Promise<ReceiveRestockPlanResult> {
     const client = requireClient();
+    const parsedActualPrice = parseOptionalNonNegative(
+      options?.actualUnitPrice,
+      'Harga satuan aktual',
+    );
     const { data, error } = await client.rpc('receive_restock_plan', {
       p_plan_id: planId,
-      p_actual_unit_price:
-        options?.actualUnitPrice !== undefined &&
-        options?.actualUnitPrice !== null
-          ? toNumber(options.actualUnitPrice)
-          : null,
+      p_actual_unit_price: parsedActualPrice,
       p_notes: cleanOptionalText(options?.notes),
     });
 

@@ -13,13 +13,13 @@ function cleanEnvValue(value: string | undefined): string {
   return trimmed;
 }
 
-export const supabaseUrl: string = cleanEnvValue(
-  import.meta.env.SUPABASE_URL ?? import.meta.env.VITE_SUPABASE_URL,
-);
+export const supabaseUrl: string =
+  cleanEnvValue(import.meta.env.SUPABASE_URL) ||
+  cleanEnvValue(import.meta.env.VITE_SUPABASE_URL);
 
-export const supabaseAnonKey: string = cleanEnvValue(
-  import.meta.env.SUPABASE_ANON_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY,
-);
+export const supabaseAnonKey: string =
+  cleanEnvValue(import.meta.env.SUPABASE_ANON_KEY) ||
+  cleanEnvValue(import.meta.env.VITE_SUPABASE_ANON_KEY);
 
 export const isSupabaseConfigured: boolean = Boolean(
   supabaseUrl && supabaseAnonKey && /^https?:\/\//i.test(supabaseUrl),

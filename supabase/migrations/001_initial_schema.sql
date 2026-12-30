@@ -12,6 +12,7 @@ create extension if not exists pgcrypto;
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   new.updated_at := now();
@@ -22,14 +23,11 @@ $$;
 create or replace function public.prevent_received_plan_mutation()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   if old.status = 'RECEIVED' then
-    if new.status <> 'RECEIVED'
-      or new.product_id <> old.product_id
-      or new.target_qty <> old.target_qty then
-      raise exception 'Rencana belanja yang sudah berstatus RECEIVED tidak dapat diubah kembali';
-    end if;
+    raise exception 'Rencana belanja yang sudah berstatus RECEIVED tidak dapat diubah kembali';
   end if;
   return new;
 end;
@@ -356,6 +354,8 @@ begin
 end;
 $$;
 
+revoke execute on function public.record_stock_movement(uuid, text, numeric, numeric, text, numeric)
+  from public;
 grant execute on function public.record_stock_movement(uuid, text, numeric, numeric, text, numeric)
   to authenticated;
 
@@ -462,5 +462,7 @@ begin
 end;
 $$;
 
+revoke execute on function public.receive_restock_plan(uuid, numeric, text)
+  from public;
 grant execute on function public.receive_restock_plan(uuid, numeric, text)
   to authenticated;
