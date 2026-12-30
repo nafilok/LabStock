@@ -1,46 +1,172 @@
+import { useCallback, useEffect, useState } from 'react';
+import { FlaskConical, Loader2 } from 'lucide-react';
+import { AnalyticsPage } from './components/analytics/AnalyticsPage';
+import { AuthScreen } from './components/auth/AuthScreen';
+import { ToastContainer } from './components/common/ToastContainer';
+import { DashboardPage } from './components/dashboard/DashboardPage';
+import { InventoryPage } from './components/inventory/InventoryPage';
+import { ProductFormModal } from './components/inventory/ProductFormModal';
+import { AppShell, type NavTab } from './components/layout/AppShell';
+import { AlertsRestockPage } from './components/restock/AlertsRestockPage';
 import { useLabStock } from './context/LabStockContext';
-import { formatIDR } from './utils/formatters';
+import type { Product } from './types/labstock';
 
-/**
- * Minimal Phase-1 scaffold placeholder.
- * ui-core owns and replaces src/App.tsx with the full adaptive LabStock UI in Phase 2.
- */
+export type { NavTab };
+
+type InventoryStatusFilter = 'ALL' | 'CRITICAL' | 'WARNING' | 'SAFE';
+
 export function App() {
-  const { mode, isAuthenticated, analytics, enterDemoMode } = useLabStock();
+  const { authReady, isAuthenticated } = useLabStock();
+
+  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [inventoryStatusFilter, setInventoryStatusFilter] =
+    useState<InventoryStatusFilter>('ALL');
+  const [highlightProductId, setHighlightProductId] = useState<string | null>(
+    null,
+  );
+
+  // Global Add / Edit Product Modal State
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+
+  // Reset UI view state on sign-out
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setActiveTab('dashboard');
+      setInventoryStatusFilter('ALL');
+      setHighlightProductId(null);
+      setProductModalOpen(false);
+      setEditingProduct(null);
+    }
+  }, [isAuthenticated]);
+
+  // Auto-clear product row highlight after a few seconds
+  useEffect(() => {
+    if (!highlightProductId) return;
+    const timer = window.setTimeout(() => {
+      setHighlightProductId(null);
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [highlightProductId]);
+
+  const handleSelectTab = useCallback((tab: NavTab) => {
+    setActiveTab(tab);
+    setHighlightProductId(null);
+    if (tab === 'inventory') {
+      setInventoryStatusFilter('ALL');
+    }
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const handleDashboardNavigate = useCallback(
+    (
+      tab: NavTab,
+      options?: { statusFilter?: InventoryStatusFilter },
+    ) => {
+      setActiveTab(tab);
+      setHighlightProductId(null);
+      if (tab === 'inventory') {
+        setInventoryStatusFilter(options?.statusFilter ?? 'ALL');
+      }
+      window.scrollTo({ top: 0 });
+    },
+    [],
+  );
+
+  const handleNavigateToInventory = useCallback((productId?: string) => {
+    setActiveTab('inventory');
+    setInventoryStatusFilter('ALL');
+    setHighlightProductId(productId ?? null);
+    if (!productId) {
+      window.scrollTo({ top: 0 });
+    }
+  }, []);
+
+  const handleOpenAddProduct = useCallback(() => {
+    setEditingProduct(null);
+    setProductModalOpen(true);
+  }, []);
+
+  const handleEditProduct = useCallback((product: Product) => {
+    setEditingProduct(product);
+    setProductModalOpen(true);
+  }, []);
+
+  const handleCloseProductModal = useCallback(() => {
+    setProductModalOpen(false);
+    setEditingProduct(null);
+  }, []);
+
+  if (!authReady) {
+    return (
+      <div className="min-h-dvh bg-slate-50 flex flex-col items-center justify-center p-6 text-slate-600">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-sm shadow-teal-600/20">
+          <FlaskConical className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <div className="mt-4 flex items-center gap-2 text-sm font-medium text-slate-700">
+          <Loader2 className="h-4 w-4 animate-spin text-teal-600" aria-hidden="true" />
+          <span>Menyiapkan ruang kerja LabStock...</span>
+        </div>
+        <ToastContainer />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <AuthScreen />
+        <ToastContainer />
+      </>
+    );
+  }
 
   return (
-    <div className="min-h-dvh bg-slate-50 p-6 text-slate-900">
-      <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-xl font-bold text-teal-700">LabStock</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Fondasi arsitektur, skema Supabase, dan state repository siap digunakan (Mode: {mode}).
-        </p>
-        {isAuthenticated ? (
-          <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-            <div className="rounded-xl bg-slate-50 p-3">
-              <div className="text-slate-500">Total Jenis Barang</div>
-              <div className="text-lg font-semibold tabular-nums">
-                {analytics.kpis.totalProductTypes}
-              </div>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3">
-              <div className="text-slate-500">Total Nilai Aset</div>
-              <div className="text-lg font-semibold tabular-nums">
-                {formatIDR(analytics.kpis.totalAssetValue)}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void enterDemoMode()}
-            className="mt-4 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700"
-          >
-            Aktifkan Mode Demo Interaktif
-          </button>
+    <>
+      <AppShell
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        onOpenAddProduct={handleOpenAddProduct}
+      >
+        {activeTab === 'dashboard' && (
+          <DashboardPage
+            onNavigate={handleDashboardNavigate}
+            onOpenAddProduct={handleOpenAddProduct}
+          />
         )}
-      </div>
-    </div>
+
+        {activeTab === 'inventory' && (
+          <InventoryPage
+            initialStatusFilter={inventoryStatusFilter}
+            highlightProductId={highlightProductId}
+            onOpenAddProduct={handleOpenAddProduct}
+            onEditProduct={handleEditProduct}
+          />
+        )}
+
+        {activeTab === 'restock' && (
+          <AlertsRestockPage
+            onNavigateToInventory={handleNavigateToInventory}
+          />
+        )}
+
+        {activeTab === 'analytics' && (
+          <AnalyticsPage
+            onNavigateToInventory={() => handleNavigateToInventory()}
+          />
+        )}
+      </AppShell>
+
+      {/* Global Add / Edit Product Modal */}
+      <ProductFormModal
+        open={productModalOpen}
+        product={editingProduct}
+        onClose={handleCloseProductModal}
+      />
+
+      {/* Global Clinical Toast Notifications */}
+      <ToastContainer />
+    </>
   );
 }
 
