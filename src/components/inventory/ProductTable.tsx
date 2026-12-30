@@ -66,8 +66,14 @@ export function ProductTable({
   const highlightedRowRef = useRef<HTMLTableRowElement | null>(null);
 
   useEffect(() => {
-    if (highlightProductId && highlightedRowRef.current) {
-      highlightedRowRef.current.scrollIntoView({
+    const el = highlightedRowRef.current;
+    if (
+      highlightProductId &&
+      el &&
+      el.offsetParent !== null &&
+      el.getClientRects().length > 0
+    ) {
+      el.scrollIntoView({
         behavior: 'smooth',
         block: 'center',
       });
@@ -130,17 +136,14 @@ export function ProductTable({
         <table className="w-full border-collapse text-left">
           <thead className="border-b border-slate-200 bg-slate-50/90">
             <tr>
-              {renderSortableHeader('name', 'Nama Produk')}
+              {renderSortableHeader('name', 'Produk')}
               {renderSortableHeader('category', 'Kategori')}
               {renderSortableHeader('storage_temp', 'Suhu & Lokasi')}
-              {renderSortableHeader('current_stock', 'Stok & Batas Min')}
-              {renderSortableHeader('unit_price', 'Harga Satuan', 'right')}
-              {renderSortableHeader('asset_value', 'Total Nilai Aset', 'right')}
-              {renderSortableHeader('status', 'Status')}
-              {renderSortableHeader('expired_date', 'Kedaluwarsa')}
+              {renderSortableHeader('current_stock', 'Stok & Status')}
+              {renderSortableHeader('asset_value', 'Harga & Nilai', 'right')}
               <th
                 scope="col"
-                className="px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
+                className="px-3.5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap"
               >
                 Aksi
               </th>
@@ -168,8 +171,8 @@ export function ProductTable({
                     isHighlighted ? 'bg-teal-50/60 ring-1 ring-inset ring-teal-300' : ''
                   }`}
                 >
-                  {/* Nama Produk */}
-                  <td className="px-3 py-3 align-top min-w-[200px] max-w-[260px]">
+                  {/* Produk (Nama, SKU · Brand/Supplier, ExpiryBadge) */}
+                  <td className="px-3 py-3 align-top min-w-[175px] max-w-[260px]">
                     <div className="font-semibold text-slate-900 leading-snug">
                       {product.name}
                     </div>
@@ -192,6 +195,11 @@ export function ProductTable({
                         )}
                       </div>
                     )}
+                    {product.expired_date && (
+                      <div className="mt-1">
+                        <ExpiryBadge expiredDate={product.expired_date} />
+                      </div>
+                    )}
                   </td>
 
                   {/* Kategori */}
@@ -200,7 +208,7 @@ export function ProductTable({
                   </td>
 
                   {/* Suhu & Lokasi */}
-                  <td className="px-3 py-3 align-top max-w-[220px]">
+                  <td className="px-3 py-3 align-top max-w-[190px]">
                     <TemperatureBadge
                       temp={product.storage_temp}
                       compact
@@ -208,63 +216,45 @@ export function ProductTable({
                     />
                   </td>
 
-                  {/* Stok & Batas Min */}
+                  {/* Stok & Status */}
                   <td className="px-3 py-3 align-top whitespace-nowrap">
-                    <div className="flex items-baseline gap-1 tabular-nums">
-                      <span className="font-bold text-slate-900">
-                        {formatNumber(product.current_stock)}
-                      </span>
-                      <span className="text-xs text-slate-500">
-                        {product.unit}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 tabular-nums">
-                      Min: {formatNumber(product.min_stock)} {product.unit}
-                    </div>
-                    <div
-                      className="mt-1.5 h-1.5 w-20 rounded-full bg-slate-100 overflow-hidden"
-                      aria-hidden="true"
-                    >
-                      <div
-                        className={`h-full rounded-full transition-all ${getStockBarColor(status)}`}
-                        style={{ width: `${fillPct}%` }}
+                    <div className="flex items-center gap-2">
+                      <StatusBadge
+                        status={status}
+                        currentStock={product.current_stock}
+                        size="sm"
                       />
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        {formatNumber(product.current_stock)}{' '}
+                        <span className="text-xs font-normal text-slate-500">
+                          {product.unit}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-2">
+                      <div
+                        className="h-1 w-20 rounded-full bg-slate-100 overflow-hidden shrink-0"
+                        aria-hidden="true"
+                      >
+                        <div
+                          className={`h-full rounded-full transition-all ${getStockBarColor(status)}`}
+                          style={{ width: `${fillPct}%` }}
+                        />
+                      </div>
+                      <span className="text-[11px] text-slate-500 tabular-nums">
+                        Min: {formatNumber(product.min_stock)}
+                      </span>
                     </div>
                   </td>
 
-                  {/* Harga Satuan */}
+                  {/* Harga & Nilai */}
                   <td className="px-3 py-3 align-top text-right whitespace-nowrap tabular-nums">
-                    <div className="text-xs font-medium text-slate-700">
-                      {formatIDR(product.unit_price)}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      / {product.unit}
-                    </div>
-                  </td>
-
-                  {/* Total Nilai Aset */}
-                  <td className="px-3 py-3 align-top text-right whitespace-nowrap tabular-nums">
-                    <span className="font-semibold text-slate-900">
+                    <div className="font-semibold text-slate-900">
                       {formatIDR(assetValue)}
-                    </span>
-                  </td>
-
-                  {/* Status */}
-                  <td className="px-3 py-3 align-top whitespace-nowrap">
-                    <StatusBadge
-                      status={status}
-                      currentStock={product.current_stock}
-                      size="sm"
-                    />
-                  </td>
-
-                  {/* Kedaluwarsa */}
-                  <td className="px-3 py-3 align-top whitespace-nowrap">
-                    {product.expired_date ? (
-                      <ExpiryBadge expiredDate={product.expired_date} />
-                    ) : (
-                      <span className="text-xs text-slate-400">—</span>
-                    )}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">
+                      {formatIDR(product.unit_price)} / {product.unit}
+                    </div>
                   </td>
 
                   {/* Aksi */}

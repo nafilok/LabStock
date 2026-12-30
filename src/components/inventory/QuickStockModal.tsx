@@ -86,10 +86,11 @@ export function QuickStockModal({
     unitPrice.trim() === '' ? Number.NaN : Number(unitPrice);
 
   const validQty = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 0;
-  const validTarget =
-    Number.isFinite(parsedTarget) && parsedTarget >= 0
-      ? parsedTarget
-      : product.current_stock;
+  const isTargetValid = Number.isFinite(parsedTarget) && parsedTarget >= 0;
+  const validTarget = isTargetValid ? parsedTarget : product.current_stock;
+  const isUnitPriceValid =
+    txType !== 'IN' ||
+    (Number.isFinite(parsedUnitPrice) && parsedUnitPrice >= 0);
   const effectiveUnitPrice =
     txType === 'IN' && Number.isFinite(parsedUnitPrice) && parsedUnitPrice >= 0
       ? parsedUnitPrice
@@ -114,16 +115,14 @@ export function QuickStockModal({
   const outExceedsStock =
     txType === 'OUT' && validQty > product.current_stock;
   const adjustmentNoChange =
-    txType === 'ADJUSTMENT' && validTarget === product.current_stock;
+    txType === 'ADJUSTMENT' && isTargetValid && validTarget === product.current_stock;
 
   const canSubmit =
     !isBusy &&
     (txType === 'ADJUSTMENT'
-      ? Number.isFinite(parsedTarget) &&
-        parsedTarget >= 0 &&
-        !adjustmentNoChange
+      ? isTargetValid && !adjustmentNoChange
       : validQty > 0 && !outExceedsStock) &&
-    (txType !== 'IN' || (Number.isFinite(parsedUnitPrice) && parsedUnitPrice >= 0));
+    isUnitPriceValid;
 
   const handleStepQty = (delta: number) => {
     const base = Number.isFinite(parsedQty) ? parsedQty : 0;
@@ -137,7 +136,13 @@ export function QuickStockModal({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isBusy) return;
     setFormError(null);
+
+    if (txType !== 'ADJUSTMENT' && (!Number.isFinite(parsedQty) || parsedQty <= 0)) {
+      setFormError('Jumlah transaksi harus lebih dari 0.');
+      return;
+    }
 
     if (txType === 'OUT' && validQty > product.current_stock) {
       setFormError(
@@ -146,9 +151,20 @@ export function QuickStockModal({
       return;
     }
 
-    if (txType === 'ADJUSTMENT' && validTarget === product.current_stock) {
-      setFormError('Target stok baru sama dengan stok saat ini.');
+    if (txType === 'IN' && !isUnitPriceValid) {
+      setFormError('Harga satuan wajib diisi dengan angka 0 atau lebih.');
       return;
+    }
+
+    if (txType === 'ADJUSTMENT') {
+      if (!isTargetValid) {
+        setFormError('Stok aktual hasil opname wajib diisi dengan angka 0 atau lebih.');
+        return;
+      }
+      if (validTarget === product.current_stock) {
+        setFormError('Target stok baru sama dengan stok saat ini.');
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -337,10 +353,20 @@ export function QuickStockModal({
                   }}
                   className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 text-lg font-bold text-slate-900 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 focus-visible:border-teal-600"
                 />
-                <p className="mt-1 text-xs text-slate-500">
-                  Masukkan jumlah fisik aktual di laboratorium. Selisih akan
-                  otomatis dicatat ke riwayat transaksi.
-                </p>
+                {!isTargetValid ? (
+                  <p className="mt-1 text-xs font-medium text-rose-600">
+                    Masukkan angka stok aktual 0 atau lebih.
+                  </p>
+                ) : adjustmentNoChange ? (
+                  <p className="mt-1 text-xs text-amber-700">
+                    Ubah angka stok agar berbeda dari stok saat ini ({formatNumber(product.current_stock)} {product.unit}).
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Masukkan jumlah fisik aktual di laboratorium. Selisih akan
+                    otomatis dicatat ke riwayat transaksi.
+                  </p>
+                )}
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -466,10 +492,16 @@ export function QuickStockModal({
                     className="w-full min-h-[40px] rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm font-semibold text-slate-900 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 focus-visible:border-teal-600"
                   />
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Harga dicatat pada transaksi ini untuk akurasi histori belanja
-                  bulanan.
-                </p>
+                {!isUnitPriceValid ? (
+                  <p className="mt-1 text-xs font-medium text-rose-600">
+                    Masukkan harga satuan yang valid (angka 0 atau lebih).
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Harga dicatat pada transaksi ini untuk akurasi histori belanja
+                    bulanan.
+                  </p>
+                )}
               </div>
             )}
 
@@ -500,27 +532,38 @@ export function QuickStockModal({
                           : 'text-sky-700'
                     }
                   >
-                    {formatNumber(projectedStock)} {product.unit}
+                    {txType === 'ADJUSTMENT' && !isTargetValid
+                      ? '—'
+                      : `${formatNumber(projectedStock)} ${product.unit}`}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  {currentStatus !== projectedStatus && (
-                    <>
-                      <StatusBadge
-                        status={currentStatus}
-                        currentStock={product.current_stock}
-                        size="sm"
-                      />
-                      <ArrowRight
-                        className="h-3 w-3 text-slate-400"
-                        aria-hidden="true"
-                      />
-                    </>
-                  )}
+                  {currentStatus !== projectedStatus &&
+                    !(txType === 'ADJUSTMENT' && !isTargetValid) && (
+                      <>
+                        <StatusBadge
+                          status={currentStatus}
+                          currentStock={product.current_stock}
+                          size="sm"
+                        />
+                        <ArrowRight
+                          className="h-3 w-3 text-slate-400"
+                          aria-hidden="true"
+                        />
+                      </>
+                    )}
                   <StatusBadge
-                    status={projectedStatus}
-                    currentStock={projectedStock}
+                    status={
+                      txType === 'ADJUSTMENT' && !isTargetValid
+                        ? currentStatus
+                        : projectedStatus
+                    }
+                    currentStock={
+                      txType === 'ADJUSTMENT' && !isTargetValid
+                        ? product.current_stock
+                        : projectedStock
+                    }
                     size="sm"
                   />
                 </div>
@@ -533,7 +576,10 @@ export function QuickStockModal({
                     : 'Estimasi Nilai Transaksi'}
                 </span>
                 <span className="font-bold text-slate-900 tabular-nums">
-                  {formatIDR(totalCost)}
+                  {!isUnitPriceValid ||
+                  (txType === 'ADJUSTMENT' && !isTargetValid)
+                    ? '—'
+                    : formatIDR(totalCost)}
                 </span>
               </div>
             </div>

@@ -40,8 +40,14 @@ export function ProductCardList({
   const highlightedCardRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (highlightProductId && highlightedCardRef.current) {
-      highlightedCardRef.current.scrollIntoView({
+    const el = highlightedCardRef.current;
+    if (
+      highlightProductId &&
+      el &&
+      el.offsetParent !== null &&
+      el.getClientRects().length > 0
+    ) {
+      el.scrollIntoView({
         behavior: 'smooth',
         block: 'center',
       });

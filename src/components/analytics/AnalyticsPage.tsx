@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
-  AlertCircle,
   ArrowRight,
   BarChart3,
   History,
   Info,
   Package,
-  RefreshCw,
   RotateCcw,
   Search,
   Snowflake,
@@ -179,7 +177,7 @@ function CategoryDistributionTooltip({
         <div className="flex items-center justify-between gap-4">
           <span>Total Unit Stok</span>
           <span className="font-medium text-slate-800">
-            {formatNumber(item.totalStock, 0)} unit
+            {formatNumber(item.totalStock)} unit
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
@@ -232,7 +230,7 @@ function StoragePieTooltip({ active, payload }: StorageTooltipProps) {
         <div className="flex items-center justify-between gap-4">
           <span>Total Unit Stok</span>
           <span className="font-medium text-slate-800">
-            {formatNumber(item.totalStock, 0)} unit
+            {formatNumber(item.totalStock)} unit
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
@@ -253,8 +251,6 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
     transactionsWithProduct,
     analytics,
     loading,
-    error,
-    refreshData,
   } = useLabStock();
 
   // Chart interaction states
@@ -413,7 +409,7 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
     totalStock: {
       dataKey: 'totalStock' as const,
       label: 'Jumlah Stok (Unit)',
-      tickFormatter: (v: number) => formatNumber(v, 0),
+      tickFormatter: (v: number) => formatNumber(v),
     },
     itemCount: {
       dataKey: 'itemCount' as const,
@@ -464,30 +460,6 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
         </button>
       </header>
 
-      {/* Error Banner */}
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
-        >
-          <div className="flex items-start gap-2.5">
-            <AlertCircle
-              className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
-              aria-hidden="true"
-            />
-            <span>{error}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => void refreshData()}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Coba Lagi</span>
-          </button>
-        </div>
-      )}
-
       {/* Compact Analytical Summary Strip */}
       <section
         aria-label="Ringkasan Analitik"
@@ -523,7 +495,7 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
             </p>
             <p className="text-[11px] text-slate-500 tabular-nums">
               {kpis.totalProductTypes} jenis ·{' '}
-              {formatNumber(kpis.totalStockUnits, 0)} unit
+              {formatNumber(kpis.totalStockUnits)} unit
             </p>
           </div>
         </div>
@@ -654,6 +626,7 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
                       <Tooltip
                         content={<MonthlySpendingTooltip />}
                         cursor={{ fill: '#F1F5F9' }}
+                        wrapperStyle={{ zIndex: 20 }}
                       />
                       <Bar
                         dataKey="Consumable"
@@ -708,6 +681,7 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
                       <Tooltip
                         content={<MonthlySpendingTooltip />}
                         cursor={{ fill: '#F1F5F9' }}
+                        wrapperStyle={{ zIndex: 20 }}
                       />
                       <Bar
                         dataKey="totalSpending"
@@ -821,7 +795,7 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={categoryDistribution}
-                    margin={{ top: 10, right: 12, left: 0, bottom: 2 }}
+                    margin={{ top: 10, right: 8, left: 0, bottom: 2 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -830,7 +804,8 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
                     />
                     <XAxis
                       dataKey="category"
-                      tick={{ fontSize: 12, fill: '#475569' }}
+                      interval={0}
+                      tick={{ fontSize: 11, fill: '#475569' }}
                       axisLine={false}
                       tickLine={false}
                     />
@@ -839,11 +814,12 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
                       tick={{ fontSize: 11, fill: '#64748B' }}
                       axisLine={false}
                       tickLine={false}
-                      width={categoryMetric === 'assetValue' ? 76 : 44}
+                      width={categoryMetric === 'assetValue' ? 58 : 42}
                     />
                     <Tooltip
                       content={<CategoryDistributionTooltip />}
                       cursor={{ fill: '#F1F5F9' }}
+                      wrapperStyle={{ zIndex: 20 }}
                     />
                     <Bar
                       dataKey={categoryMetricConfig.dataKey}
@@ -882,7 +858,7 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
                         </p>
                         <p className="text-[11px] text-slate-500 tabular-nums">
                           {cat.itemCount} jenis ·{' '}
-                          {formatNumber(cat.totalStock, 0)} unit
+                          {formatNumber(cat.totalStock)} unit
                         </p>
                       </div>
                     </div>
@@ -982,35 +958,44 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
 
               {/* Donut Chart (No Overlapping Outer Labels) */}
               <div className="relative mt-3 h-[205px] sm:h-[220px] w-full min-w-0">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={storagePieData}
-                      dataKey="itemCount"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius="56%"
-                      outerRadius="82%"
-                      paddingAngle={3}
-                      stroke="#FFFFFF"
-                      strokeWidth={2}
-                    >
-                      {storagePieData.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip content={<StoragePieTooltip />} />
-                  </PieChart>
-                </ResponsiveContainer>
-                {/* Centered Total Readout */}
-                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                {/* Centered Total Readout (behind Recharts tooltip layer) */}
+                <div className="pointer-events-none absolute inset-0 z-0 flex flex-col items-center justify-center text-center">
                   <span className="text-xl font-bold text-slate-900 tabular-nums">
                     {products.length}
                   </span>
                   <span className="text-[11px] font-medium text-slate-500">
                     Total Jenis
                   </span>
+                </div>
+                <div className="relative z-10 h-full w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={storagePieData}
+                        dataKey="itemCount"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius="56%"
+                        outerRadius="82%"
+                        paddingAngle={3}
+                        startAngle={90}
+                        endAngle={-270}
+                        animationBegin={0}
+                        animationDuration={450}
+                        stroke="#FFFFFF"
+                        strokeWidth={2}
+                      >
+                        {storagePieData.map((entry) => (
+                          <Cell key={entry.name} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        content={<StoragePieTooltip />}
+                        wrapperStyle={{ zIndex: 30 }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
                 </div>
               </div>
 
@@ -1097,7 +1082,7 @@ export function AnalyticsPage({ onNavigateToInventory }: AnalyticsPageProps) {
                   setSearchQuery(e.target.value);
                   setVisibleCount(PAGE_SIZE);
                 }}
-                placeholder="Cari nama produk, SKU, atau catatan transaksi..."
+                placeholder="Cari produk, SKU, atau catatan..."
                 aria-label="Cari riwayat transaksi"
                 className="w-full min-h-[40px] rounded-lg border border-slate-300 bg-white pl-9 pr-9 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
               />

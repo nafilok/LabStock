@@ -184,9 +184,14 @@ export function InventoryPage({
           break;
         }
         case 'expired_date': {
-          const expA = a.expired_date ?? '9999-12-31';
-          const expB = b.expired_date ?? '9999-12-31';
-          cmp = expA.localeCompare(expB);
+          const hasA = Boolean(a.expired_date);
+          const hasB = Boolean(b.expired_date);
+          if (!hasA && !hasB) {
+            return a.name.localeCompare(b.name, 'id');
+          }
+          if (!hasA) return 1;
+          if (!hasB) return -1;
+          cmp = a.expired_date!.localeCompare(b.expired_date!);
           break;
         }
       }
@@ -214,15 +219,14 @@ export function InventoryPage({
   );
 
   const handleExportCsv = () => {
-    const target =
-      filteredAndSortedProducts.length > 0
-        ? filteredAndSortedProducts
-        : products;
+    const target = filteredAndSortedProducts;
     if (target.length === 0) {
       addToast({
         type: 'warning',
         title: 'Tidak Ada Data untuk Diekspor',
-        description: 'Tambahkan barang terlebih dahulu sebelum ekspor CSV.',
+        description: hasActiveFilters
+          ? 'Filter aktif tidak menghasilkan barang apa pun. Reset filter untuk mengekspor seluruh inventaris.'
+          : 'Tambahkan barang terlebih dahulu sebelum ekspor CSV.',
       });
       return;
     }
@@ -231,7 +235,9 @@ export function InventoryPage({
     addToast({
       type: 'success',
       title: 'Ekspor CSV Berhasil',
-      description: `${target.length} item inventaris diunduh dalam format CSV.`,
+      description: hasActiveFilters
+        ? `${target.length} item hasil filter (dari ${products.length} total barang) diunduh dalam format CSV.`
+        : `${target.length} item seluruh inventaris diunduh dalam format CSV.`,
     });
   };
 
@@ -263,11 +269,20 @@ export function InventoryPage({
           <button
             type="button"
             onClick={handleExportCsv}
-            disabled={products.length === 0}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 disabled:opacity-50"
+            disabled={filteredAndSortedProducts.length === 0}
+            title={
+              hasActiveFilters
+                ? `Ekspor ${filteredAndSortedProducts.length} barang sesuai filter aktif`
+                : 'Ekspor seluruh daftar stok ke CSV'
+            }
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Download className="h-4 w-4 text-slate-500" aria-hidden="true" />
-            <span>Ekspor CSV</span>
+            <span className="tabular-nums">
+              {hasActiveFilters
+                ? `Ekspor CSV (${filteredAndSortedProducts.length})`
+                : 'Ekspor CSV'}
+            </span>
           </button>
 
           <button
@@ -294,7 +309,7 @@ export function InventoryPage({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama produk, SKU, merek/supplier, atau lokasi rak..."
+              placeholder="Cari nama, SKU, supplier, atau rak..."
               aria-label="Cari inventaris laboratorium"
               className="w-full min-h-[40px] rounded-lg border border-slate-300 bg-white pl-9 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 focus-visible:border-teal-600"
             />
@@ -384,13 +399,13 @@ export function InventoryPage({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Compact Sort Selector on Mobile (since table headers are desktop-only) */}
-            <div className="flex md:hidden items-center gap-1.5">
-              <label htmlFor="mobile-sort" className="text-[11px] text-slate-500">
+            {/* Compact Sort Selector (mobile + quick secondary sorts like expiry/status/unit price on desktop) */}
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="inventory-sort" className="text-[11px] text-slate-500">
                 Urut:
               </label>
               <select
-                id="mobile-sort"
+                id="inventory-sort"
                 value={`${sortField}:${sortDirection}`}
                 onChange={(e) => {
                   const [f, d] = e.target.value.split(':') as [
@@ -403,9 +418,17 @@ export function InventoryPage({
                 className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700"
               >
                 <option value="name:asc">Nama (A–Z)</option>
+                <option value="name:desc">Nama (Z–A)</option>
+                <option value="category:asc">Kategori (A–Z)</option>
+                <option value="category:desc">Kategori (Z–A)</option>
+                <option value="storage_temp:asc">Suhu (Ruang → -80°C)</option>
+                <option value="storage_temp:desc">Suhu (-80°C → Ruang)</option>
                 <option value="status:asc">Status (Kritis dulu)</option>
                 <option value="current_stock:asc">Stok Terendah</option>
+                <option value="current_stock:desc">Stok Tertinggi</option>
+                <option value="unit_price:desc">Harga Satuan Tertinggi</option>
                 <option value="asset_value:desc">Nilai Aset Tertinggi</option>
+                <option value="asset_value:asc">Nilai Aset Terendah</option>
                 <option value="expired_date:asc">Kedaluwarsa Terdekat</option>
               </select>
             </div>

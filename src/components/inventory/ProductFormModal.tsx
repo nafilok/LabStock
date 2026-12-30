@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   FlaskConical,
@@ -79,6 +79,7 @@ export function ProductFormModal({
 }: ProductFormModalProps) {
   const { createProduct, updateProduct, mutating } = useLabStock();
   const titleId = useId();
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const isEdit = Boolean(product);
 
   const [form, setForm] = useState<FormState>(() => buildInitialState(product));
@@ -90,6 +91,10 @@ export function ProductFormModal({
       setForm(buildInitialState(product));
       setFormError(null);
       setSubmitting(false);
+      const rafId = window.requestAnimationFrame(() => {
+        nameInputRef.current?.focus();
+      });
+      return () => window.cancelAnimationFrame(rafId);
     }
   }, [open, product]);
 
@@ -304,6 +309,7 @@ export function ProductFormModal({
                   Nama Barang <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  ref={nameInputRef}
                   id="prod-name"
                   type="text"
                   required

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle,
   AlertOctagon,
   AlertTriangle,
   CalendarClock,
@@ -14,7 +13,6 @@ import {
   Minus,
   PackageCheck,
   Plus,
-  RefreshCw,
   RotateCcw,
   ShoppingCart,
   Trash2,
@@ -59,7 +57,10 @@ type SectionView = 'BOTH' | 'ALERTS' | 'PLANNER';
 interface PlanQtyStepperProps {
   plan: RestockPlanWithProduct;
   disabled: boolean;
-  onUpdateQty: (plan: RestockPlanWithProduct, nextQty: number) => Promise<void>;
+  onUpdateQty: (
+    plan: RestockPlanWithProduct,
+    nextQty: number,
+  ) => Promise<boolean>;
 }
 
 function PlanQtyStepper({ plan, disabled, onUpdateQty }: PlanQtyStepperProps) {
@@ -69,22 +70,41 @@ function PlanQtyStepper({ plan, disabled, onUpdateQty }: PlanQtyStepperProps) {
     setDraft(String(plan.target_qty));
   }, [plan.target_qty]);
 
-  const commitDraft = () => {
-    const parsed = Math.floor(Number(draft));
-    if (!Number.isFinite(parsed) || parsed < 1) {
+  const commitDraft = async () => {
+    const trimmed = draft.trim();
+    if (trimmed === '') {
       setDraft(String(plan.target_qty));
       return;
     }
-    if (parsed !== plan.target_qty) {
-      void onUpdateQty(plan, parsed);
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setDraft(String(plan.target_qty));
+      return;
+    }
+    const normalized = Number.isInteger(parsed)
+      ? parsed
+      : Math.round(parsed * 100) / 100;
+    if (normalized !== plan.target_qty) {
+      setDraft(String(normalized));
+      const ok = await onUpdateQty(plan, normalized);
+      if (!ok) {
+        setDraft(String(plan.target_qty));
+      }
     }
   };
 
-  const handleStep = (delta: number) => {
-    const nextQty = Math.max(1, plan.target_qty + delta);
+  const handleStep = async (delta: number) => {
+    if (delta < 0 && plan.target_qty <= 1) return;
+    const nextQty =
+      delta < 0
+        ? Math.max(1, Math.round((plan.target_qty + delta) * 100) / 100)
+        : Math.round((plan.target_qty + delta) * 100) / 100;
     if (nextQty === plan.target_qty) return;
     setDraft(String(nextQty));
-    void onUpdateQty(plan, nextQty);
+    const ok = await onUpdateQty(plan, nextQty);
+    if (!ok) {
+      setDraft(String(plan.target_qty));
+    }
   };
 
   const unitLabel = plan.product?.unit ?? 'unit';
@@ -94,7 +114,7 @@ function PlanQtyStepper({ plan, disabled, onUpdateQty }: PlanQtyStepperProps) {
       <div className="inline-flex items-center rounded-lg border border-slate-300 bg-white overflow-hidden">
         <button
           type="button"
-          onClick={() => handleStep(-1)}
+          onClick={() => void handleStep(-1)}
           disabled={disabled || plan.target_qty <= 1}
           aria-label={`Kurangi target beli ${plan.product?.name ?? 'barang'}`}
           title="Kurangi 1"
@@ -104,24 +124,24 @@ function PlanQtyStepper({ plan, disabled, onUpdateQty }: PlanQtyStepperProps) {
         </button>
         <input
           type="number"
-          min={1}
-          step={1}
-          inputMode="numeric"
+          min={0.01}
+          step="any"
+          inputMode="decimal"
           aria-label={`Target jumlah beli ${plan.product?.name ?? 'barang'}`}
           value={draft}
           disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={commitDraft}
+          onBlur={() => void commitDraft()}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.currentTarget.blur();
             }
           }}
-          className="h-9 w-14 border-x border-slate-200 bg-white text-center text-sm font-semibold text-slate-900 tabular-nums focus:outline-none focus:bg-teal-50/40 disabled:bg-slate-50"
+          className="h-9 w-16 border-x border-slate-200 bg-white text-center text-sm font-semibold text-slate-900 tabular-nums focus:outline-none focus:bg-teal-50/40 disabled:bg-slate-50"
         />
         <button
           type="button"
-          onClick={() => handleStep(1)}
+          onClick={() => void handleStep(1)}
           disabled={disabled}
           aria-label={`Tambah target beli ${plan.product?.name ?? 'barang'}`}
           title="Tambah 1"
@@ -209,8 +229,6 @@ export function AlertsRestockPage({
     activeRestockProductIds,
     loading,
     mutating,
-    error,
-    refreshData,
     createRestockPlan,
     updateRestockPlan,
     deleteRestockPlan,
@@ -235,17 +253,35 @@ export function AlertsRestockPage({
   >(null);
   const [updatingPlanId, setUpdatingPlanId] = useState<string | null>(null);
 
-  // Receive confirmation modal state
-  const [receivingPlan, setReceivingPlan] =
-    useState<RestockPlanWithProduct | null>(null);
+  // Receive confirmation modal state (keyed by ID to always read latest live plan)
+  const [receivingPlanId, setReceivingPlanId] = useState<string | null>(null);
   const [receiveUnitPrice, setReceiveUnitPrice] = useState<string>('');
+  const [receivePriceError, setReceivePriceError] = useState<string | null>(
+    null,
+  );
   const [receiveNotes, setReceiveNotes] = useState<string>('');
   const [receiveSubmitting, setReceiveSubmitting] = useState(false);
 
-  // Delete confirmation modal state
-  const [deletingPlan, setDeletingPlan] =
-    useState<RestockPlanWithProduct | null>(null);
+  // Delete confirmation modal state (keyed by ID to always read latest live plan)
+  const [deletingPlanId, setDeletingPlanId] = useState<string | null>(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+
+  const receivingPlan = useMemo(
+    () =>
+      receivingPlanId
+        ? (restockPlansWithProduct.find((p) => p.id === receivingPlanId) ??
+          null)
+        : null,
+    [receivingPlanId, restockPlansWithProduct],
+  );
+
+  const deletingPlan = useMemo(
+    () =>
+      deletingPlanId
+        ? (restockPlansWithProduct.find((p) => p.id === deletingPlanId) ?? null)
+        : null,
+    [deletingPlanId, restockPlansWithProduct],
+  );
 
   // Alert items (Critical, Warning, or Expiring/Expired)
   const alertDataset = useMemo(() => {
@@ -395,22 +431,27 @@ export function AlertsRestockPage({
   const handleManualAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedManualProduct || manualSubmitting || mutating) return;
-    const qty = Math.floor(Number(manualQty));
-    if (!Number.isFinite(qty) || qty < 1) {
+    const trimmedQty = manualQty.trim();
+    const qty = trimmedQty === '' ? Number.NaN : Number(trimmedQty);
+    if (!Number.isFinite(qty) || qty <= 0) {
       addToast({
         type: 'warning',
         title: 'Jumlah Tidak Valid',
-        description: 'Target jumlah pembelian minimal 1.',
+        description: 'Target jumlah pembelian harus lebih dari 0.',
       });
       return;
     }
+
+    const normalizedQty = Number.isInteger(qty)
+      ? qty
+      : Math.round(qty * 100) / 100;
 
     setManualSubmitting(true);
     try {
       await createRestockPlan({
         product_id: selectedManualProduct.id,
-        target_qty: qty,
-        estimated_cost: qty * selectedManualProduct.unit_price,
+        target_qty: normalizedQty,
+        estimated_cost: normalizedQty * selectedManualProduct.unit_price,
         status: 'PENDING',
       });
       setShowManualAdd(false);
@@ -451,8 +492,8 @@ export function AlertsRestockPage({
   const handleUpdatePlanQty = async (
     plan: RestockPlanWithProduct,
     nextQty: number,
-  ) => {
-    if (plan.status === 'RECEIVED' || mutating) return;
+  ): Promise<boolean> => {
+    if (plan.status === 'RECEIVED' || mutating) return false;
     setUpdatingPlanId(plan.id);
     try {
       const unitPrice = plan.product?.unit_price ?? 0;
@@ -465,8 +506,10 @@ export function AlertsRestockPage({
               ? Math.round((plan.estimated_cost / plan.target_qty) * nextQty)
               : 0,
       });
+      return true;
     } catch {
       // Context toast
+      return false;
     } finally {
       setUpdatingPlanId(null);
     }
@@ -489,18 +532,37 @@ export function AlertsRestockPage({
 
   const openReceiveModal = (plan: RestockPlanWithProduct) => {
     if (plan.status === 'RECEIVED' || mutating) return;
-    setReceivingPlan(plan);
+    setReceivingPlanId(plan.id);
     const defaultPrice =
       plan.product?.unit_price ??
       (plan.target_qty > 0 ? Math.round(plan.estimated_cost / plan.target_qty) : 0);
     setReceiveUnitPrice(String(defaultPrice));
+    setReceivePriceError(null);
     setReceiveNotes('');
   };
 
   const handleConfirmReceive = async () => {
-    if (!receivingPlan || receiveSubmitting || mutating) return;
-    const parsedPrice = Number(receiveUnitPrice);
+    if (
+      !receivingPlan ||
+      receivingPlan.status === 'RECEIVED' ||
+      receiveSubmitting ||
+      mutating
+    ) {
+      return;
+    }
+    const trimmedPrice = receiveUnitPrice.trim();
+    if (trimmedPrice === '') {
+      setReceivePriceError('Harga satuan aktual wajib diisi (minimal Rp 0).');
+      addToast({
+        type: 'warning',
+        title: 'Harga Aktual Wajib Diisi',
+        description: 'Masukkan harga satuan aktual (Rp 0 atau lebih).',
+      });
+      return;
+    }
+    const parsedPrice = Number(trimmedPrice);
     if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setReceivePriceError('Harga satuan aktual harus berupa angka ≥ 0.');
       addToast({
         type: 'warning',
         title: 'Harga Aktual Tidak Valid',
@@ -509,13 +571,14 @@ export function AlertsRestockPage({
       return;
     }
 
+    setReceivePriceError(null);
     setReceiveSubmitting(true);
     try {
       await receiveRestockPlan(receivingPlan.id, {
         actualUnitPrice: parsedPrice,
         notes: receiveNotes.trim() || null,
       });
-      setReceivingPlan(null);
+      setReceivingPlanId(null);
       setReceiveNotes('');
     } catch {
       // Context toast
@@ -529,7 +592,7 @@ export function AlertsRestockPage({
     setDeleteSubmitting(true);
     try {
       await deleteRestockPlan(deletingPlan.id);
-      setDeletingPlan(null);
+      setDeletingPlanId(null);
     } catch {
       // Context toast
     } finally {
@@ -538,27 +601,34 @@ export function AlertsRestockPage({
   };
 
   const handleExportPlans = () => {
-    const target =
-      filteredPlans.length > 0 ? filteredPlans : restockPlansWithProduct;
-    if (target.length === 0) {
+    const isFiltered = planStatusFilter !== 'ALL';
+    if (filteredPlans.length === 0) {
       addToast({
         type: 'warning',
-        title: 'Daftar Rencana Kosong',
-        description: 'Belum ada rencana belanja untuk diekspor ke CSV.',
+        title: isFiltered
+          ? 'Tidak Ada Rencana Sesuai Filter'
+          : 'Daftar Rencana Kosong',
+        description: isFiltered
+          ? 'Ubah filter status rencana belanja untuk mengekspor data yang tersedia.'
+          : 'Belum ada rencana belanja untuk diekspor ke CSV.',
       });
       return;
     }
-    exportRestockPlansToCsv(target);
+    exportRestockPlansToCsv(filteredPlans);
     addToast({
       type: 'success',
       title: 'Rencana Belanja Diekspor',
-      description: `${target.length} rencana belanja berhasil diunduh sebagai CSV.`,
+      description: isFiltered
+        ? `${filteredPlans.length} rencana belanja (sesuai filter ${planStatusFilter}) berhasil diunduh sebagai CSV.`
+        : `${filteredPlans.length} seluruh rencana belanja berhasil diunduh sebagai CSV.`,
     });
   };
 
   const receivePreviewPrice = useMemo(() => {
-    const n = Number(receiveUnitPrice);
-    return Number.isFinite(n) && n >= 0 ? n : 0;
+    const trimmed = receiveUnitPrice.trim();
+    if (trimmed === '') return null;
+    const n = Number(trimmed);
+    return Number.isFinite(n) && n >= 0 ? n : null;
   }, [receiveUnitPrice]);
 
   if (loading && products.length === 0) {
@@ -629,30 +699,6 @@ export function AlertsRestockPage({
         </div>
       </header>
 
-      {/* Error Banner */}
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
-        >
-          <div className="flex items-start gap-2.5">
-            <AlertCircle
-              className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
-              aria-hidden="true"
-            />
-            <span>{error}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => void refreshData()}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Coba Lagi</span>
-          </button>
-        </div>
-      )}
-
       {/* Prominent Total Estimasi Biaya Belanja Summary Card */}
       <section
         aria-label="Ringkasan Total Estimasi Biaya Belanja"
@@ -688,11 +734,15 @@ export function AlertsRestockPage({
               <button
                 type="button"
                 onClick={handleExportPlans}
-                disabled={restockPlansWithProduct.length === 0}
-                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-white/20 transition-colors disabled:opacity-45"
+                disabled={filteredPlans.length === 0}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-white/20 transition-colors disabled:opacity-45 disabled:cursor-not-allowed tabular-nums"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
-                <span>Ekspor Rencana CSV</span>
+                <span>
+                  {planStatusFilter === 'ALL'
+                    ? 'Ekspor Rencana CSV'
+                    : `Ekspor CSV (${filteredPlans.length})`}
+                </span>
               </button>
             </div>
           </div>
@@ -763,6 +813,7 @@ export function AlertsRestockPage({
       {showManualAdd && (
         <form
           onSubmit={handleManualAddSubmit}
+          noValidate
           className="rounded-xl border border-teal-200 bg-teal-50/40 p-4 sm:p-5 space-y-4"
         >
           <div className="flex items-center justify-between gap-2">
@@ -809,6 +860,12 @@ export function AlertsRestockPage({
                   );
                 })}
               </select>
+              {selectedManualProduct &&
+                activeRestockProductIds.has(selectedManualProduct.id) && (
+                  <p className="mt-1 text-[11px] font-medium text-amber-800">
+                    Catatan: Barang ini sudah memiliki rencana belanja aktif di bawah; menyimpan akan menambahkan entri rencana baru.
+                  </p>
+                )}
             </div>
 
             <div className="md:col-span-3">
@@ -821,8 +878,9 @@ export function AlertsRestockPage({
               <input
                 id="manual-restock-qty"
                 type="number"
-                min={1}
-                step={1}
+                min={0.01}
+                step="any"
+                inputMode="decimal"
                 required
                 value={manualQty}
                 onChange={(e) => setManualQty(e.target.value)}
@@ -835,7 +893,7 @@ export function AlertsRestockPage({
                 Estimasi:{' '}
                 <strong className="text-slate-900">
                   {formatIDR(
-                    Math.max(0, Math.floor(Number(manualQty) || 0)) *
+                    Math.max(0, Number(manualQty) || 0) *
                       (selectedManualProduct?.unit_price ?? 0),
                   )}
                 </strong>
@@ -1111,7 +1169,7 @@ export function AlertsRestockPage({
                                   aria-hidden="true"
                                 />
                               ) : (
-                                <Plus
+                                <ShoppingCart
                                   className="h-3.5 w-3.5"
                                   aria-hidden="true"
                                 />
@@ -1362,14 +1420,20 @@ export function AlertsRestockPage({
                             )}
                           </td>
 
-                          {/* Estimated Cost */}
+                          {/* Estimated / Realized Cost */}
                           <td className="px-3 py-3.5 align-top text-right tabular-nums">
                             <p className="font-bold text-slate-900">
                               {formatIDR(plan.estimated_cost)}
                             </p>
                             {prod && (
                               <p className="mt-0.5 text-[11px] text-slate-500">
-                                @ {formatIDR(prod.unit_price)}/{prod.unit}
+                                {isLocked
+                                  ? `@ ${formatIDR(
+                                      plan.target_qty > 0
+                                        ? plan.estimated_cost / plan.target_qty
+                                        : prod.unit_price,
+                                    )}/${prod.unit} (aktual)`
+                                  : `@ ${formatIDR(prod.unit_price)}/${prod.unit}`}
                               </p>
                             )}
                           </td>
@@ -1439,7 +1503,7 @@ export function AlertsRestockPage({
 
                                 <button
                                   type="button"
-                                  onClick={() => setDeletingPlan(plan)}
+                                  onClick={() => setDeletingPlanId(plan.id)}
                                   disabled={isBusy}
                                   aria-label={`Hapus rencana belanja ${prod?.name ?? ''}`}
                                   title="Hapus rencana"
@@ -1534,14 +1598,20 @@ export function AlertsRestockPage({
                         </div>
                         <div className="text-right tabular-nums">
                           <p className="text-[11px] font-medium text-slate-500">
-                            Estimasi Biaya
+                            {isLocked ? 'Biaya Aktual' : 'Estimasi Biaya'}
                           </p>
                           <p className="text-base font-bold text-slate-900">
                             {formatIDR(plan.estimated_cost)}
                           </p>
                           {prod && (
                             <p className="text-[11px] text-slate-500">
-                              @ {formatIDR(prod.unit_price)}/{prod.unit}
+                              {isLocked
+                                ? `@ ${formatIDR(
+                                    plan.target_qty > 0
+                                      ? plan.estimated_cost / plan.target_qty
+                                      : prod.unit_price,
+                                  )}/${prod.unit} (aktual)`
+                                : `@ ${formatIDR(prod.unit_price)}/${prod.unit}`}
                             </p>
                           )}
                         </div>
@@ -1602,7 +1672,7 @@ export function AlertsRestockPage({
 
                           <button
                             type="button"
-                            onClick={() => setDeletingPlan(plan)}
+                            onClick={() => setDeletingPlanId(plan.id)}
                             disabled={isBusy}
                             aria-label={`Hapus rencana ${prod?.name ?? ''}`}
                             title="Hapus rencana"
@@ -1633,7 +1703,7 @@ export function AlertsRestockPage({
         onConfirm={() => void handleConfirmReceive()}
         onCancel={() => {
           if (!receiveSubmitting && !mutating) {
-            setReceivingPlan(null);
+            setReceivingPlanId(null);
           }
         }}
       >
@@ -1711,15 +1781,30 @@ export function AlertsRestockPage({
                 step={500}
                 value={receiveUnitPrice}
                 disabled={receiveSubmitting || mutating}
-                onChange={(e) => setReceiveUnitPrice(e.target.value)}
-                className="w-full min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 tabular-nums focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-500/30 disabled:bg-slate-50"
+                onChange={(e) => {
+                  setReceiveUnitPrice(e.target.value);
+                  if (receivePriceError) setReceivePriceError(null);
+                }}
+                aria-invalid={Boolean(receivePriceError)}
+                className={`w-full min-h-[42px] rounded-lg border bg-white px-3 py-2 text-sm font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 disabled:bg-slate-50 ${
+                  receivePriceError
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/30'
+                    : 'border-slate-300 focus:border-teal-600 focus:ring-teal-500/30'
+                }`}
               />
+              {receivePriceError && (
+                <p className="mt-1 text-xs font-medium text-rose-600">
+                  {receivePriceError}
+                </p>
+              )}
               <div className="mt-1.5 flex items-center justify-between text-xs tabular-nums">
                 <span className="text-slate-500">
                   Total nilai transaksi masuk (IN):
                 </span>
                 <span className="font-bold text-slate-900">
-                  {formatIDR(receivingPlan.target_qty * receivePreviewPrice)}
+                  {receivePreviewPrice === null
+                    ? '—'
+                    : formatIDR(receivingPlan.target_qty * receivePreviewPrice)}
                 </span>
               </div>
             </div>
@@ -1772,7 +1857,7 @@ export function AlertsRestockPage({
         onConfirm={() => void handleConfirmDeletePlan()}
         onCancel={() => {
           if (!deleteSubmitting && !mutating) {
-            setDeletingPlan(null);
+            setDeletingPlanId(null);
           }
         }}
       />

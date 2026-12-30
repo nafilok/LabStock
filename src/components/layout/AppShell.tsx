@@ -91,6 +91,12 @@ export function AppShell({
     }
   };
 
+  const handleSignOut = () => {
+    void signOut().catch(() => {
+      // error toast already handled in LabStockContext
+    });
+  };
+
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900 lg:flex">
       {/* ================================================================
@@ -210,7 +216,7 @@ export function AppShell({
 
               <button
                 type="button"
-                onClick={() => void signOut()}
+                onClick={handleSignOut}
                 disabled={mutating}
                 className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 transition-colors disabled:opacity-50"
               >
@@ -267,7 +273,7 @@ export function AppShell({
               )}
               <button
                 type="button"
-                onClick={() => void signOut()}
+                onClick={handleSignOut}
                 disabled={mutating}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
               >
@@ -351,7 +357,7 @@ export function AppShell({
             )}
             <button
               type="button"
-              onClick={() => void signOut()}
+              onClick={handleSignOut}
               disabled={mutating}
               aria-label="Keluar atau ganti mode"
               title="Keluar"
@@ -421,7 +427,7 @@ export function AppShell({
               type="button"
               onClick={() => onSelectTab(id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center gap-1 min-h-[48px] text-[11px] transition-colors ${
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[11px] transition-colors ${
                 isActive
                   ? 'font-semibold text-teal-600'
                   : 'font-medium text-slate-500'
@@ -445,7 +451,7 @@ export function AppShell({
                   </span>
                 )}
               </span>
-              <span className="leading-none truncate max-w-full px-1">
+              <span className="leading-tight truncate max-w-full px-1">
                 {mobileLabel}
               </span>
             </button>

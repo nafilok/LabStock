@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import {
-  AlertCircle,
   AlertOctagon,
   AlertTriangle,
   ArrowDownRight,
@@ -13,7 +12,6 @@ import {
   Loader2,
   Package,
   Plus,
-  RefreshCw,
   ShoppingCart,
   TrendingUp,
   Wallet,
@@ -110,7 +108,7 @@ function CategoryPreviewTooltip({
         <div className="flex items-center justify-between gap-4">
           <span>Jenis / Unit</span>
           <span className="font-medium text-slate-800">
-            {item.itemCount} jenis · {formatNumber(item.totalStock, 0)} unit
+            {item.itemCount} jenis · {formatNumber(item.totalStock)} unit
           </span>
         </div>
       </div>
@@ -143,8 +141,6 @@ export function DashboardPage({
     analytics,
     loading,
     mutating,
-    error,
-    refreshData,
     createRestockPlan,
     addToast,
   } = useLabStock();
@@ -325,30 +321,6 @@ export function DashboardPage({
         </div>
       </header>
 
-      {/* Error Banner */}
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
-        >
-          <div className="flex items-start gap-2.5 min-w-0">
-            <AlertCircle
-              className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
-              aria-hidden="true"
-            />
-            <span className="break-words">{error}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => void refreshData()}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Coba Lagi</span>
-          </button>
-        </div>
-      )}
-
       {/* 4 KPI Summary Cards */}
       <section
         aria-label="Ringkasan Indikator Utama"
@@ -376,7 +348,7 @@ export function DashboardPage({
           </div>
           <p className="mt-2 text-xs text-slate-500 tabular-nums">
             <span className="font-medium text-slate-700">
-              {formatNumber(kpis.totalStockUnits, 0)} unit
+              {formatNumber(kpis.totalStockUnits)} unit
             </span>{' '}
             · {activeCategoryCount} kategori · {coldStorageCount} cold storage
           </p>
@@ -408,16 +380,7 @@ export function DashboardPage({
 
         {/* KPI 3: Item Menipis / Kritis */}
         <div
-          onClick={() => onNavigate('restock')}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onNavigate('restock');
-            }
-          }}
-          role="button"
-          tabIndex={0}
-          className={`group text-left bg-white rounded-xl border p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 ${
+          className={`bg-white rounded-xl border p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all ${
             kpis.criticalCount > 0
               ? 'border-rose-200/90 hover:border-rose-300'
               : kpis.warningCount > 0
@@ -425,41 +388,46 @@ export function DashboardPage({
                 : 'border-slate-200/90 hover:border-emerald-300'
           }`}
         >
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Menipis / Kritis
-            </p>
-            <div
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
-                kpis.criticalCount > 0
-                  ? 'border-rose-100 bg-rose-50 text-rose-600'
-                  : kpis.warningCount > 0
-                    ? 'border-amber-100 bg-amber-50 text-amber-600'
-                    : 'border-emerald-100 bg-emerald-50 text-emerald-600'
-              }`}
-            >
-              {kpis.lowStockAlertCount > 0 ? (
-                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              )}
+          <button
+            type="button"
+            onClick={() => onNavigate('restock')}
+            className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 rounded-lg"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Menipis / Kritis
+              </p>
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
+                  kpis.criticalCount > 0
+                    ? 'border-rose-100 bg-rose-50 text-rose-600'
+                    : kpis.warningCount > 0
+                      ? 'border-amber-100 bg-amber-50 text-amber-600'
+                      : 'border-emerald-100 bg-emerald-50 text-emerald-600'
+                }`}
+              >
+                {kpis.lowStockAlertCount > 0 ? (
+                  <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                )}
+              </div>
             </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-              {formatNumber(kpis.lowStockAlertCount, 0)}
-            </span>
-            <span className="text-xs font-medium text-slate-500">
-              item perlu perhatian
-            </span>
-          </div>
+            <div className="mt-2.5 flex items-baseline gap-1.5">
+              <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+                {formatNumber(kpis.lowStockAlertCount, 0)}
+              </span>
+              <span className="text-xs font-medium text-slate-500">
+                item perlu perhatian
+              </span>
+            </div>
+          </button>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onNavigate('inventory', { statusFilter: 'CRITICAL' });
-              }}
+              onClick={() =>
+                onNavigate('inventory', { statusFilter: 'CRITICAL' })
+              }
               className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 tabular-nums transition-colors"
               title="Filter barang kritis di Daftar Stok"
             >
@@ -469,10 +437,9 @@ export function DashboardPage({
             </button>
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onNavigate('inventory', { statusFilter: 'WARNING' });
-              }}
+              onClick={() =>
+                onNavigate('inventory', { statusFilter: 'WARNING' })
+              }
               className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 tabular-nums transition-colors"
               title="Filter barang menipis di Daftar Stok"
             >
@@ -700,7 +667,10 @@ export function DashboardPage({
                                 aria-hidden="true"
                               />
                             ) : (
-                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              <ShoppingCart
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
                             )}
                             <span>+ Rencana Belanja</span>
                           </button>
@@ -804,7 +774,7 @@ export function DashboardPage({
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={categoryDistribution}
-                    margin={{ top: 8, right: 12, left: 0, bottom: 2 }}
+                    margin={{ top: 8, right: 8, left: 0, bottom: 2 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -813,7 +783,8 @@ export function DashboardPage({
                     />
                     <XAxis
                       dataKey="category"
-                      tick={{ fontSize: 12, fill: '#475569' }}
+                      interval={0}
+                      tick={{ fontSize: 11, fill: '#475569' }}
                       axisLine={false}
                       tickLine={false}
                     />
@@ -822,11 +793,12 @@ export function DashboardPage({
                       tick={{ fontSize: 11, fill: '#64748B' }}
                       axisLine={false}
                       tickLine={false}
-                      width={74}
+                      width={58}
                     />
                     <Tooltip
                       content={<CategoryPreviewTooltip />}
                       cursor={{ fill: '#F1F5F9' }}
+                      wrapperStyle={{ zIndex: 20 }}
                     />
                     <Bar
                       dataKey="totalAssetValue"
@@ -846,7 +818,7 @@ export function DashboardPage({
               </div>
 
               {/* Compact Legend Summary Grid */}
-              <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3.5">
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-slate-100 pt-3.5">
                 {categoryDistribution.map((cat) => (
                   <div
                     key={cat.category}
