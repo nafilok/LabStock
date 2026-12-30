@@ -159,6 +159,14 @@ create index if not exists idx_restock_plans_created_at
 
 -- ----------------------------------------------------------------------------
 -- 6. Row Level Security (RLS)
+--    Configured for direct small-team internal lab access (1–2 users, no login
+--    gate required): grants access to `anon` and `authenticated` roles.
+--
+--    NOTE (Optional Commercial / Multi-User Hardening):
+--    If LabStock is ever expanded to require Supabase Auth accounts, replace
+--    `to anon, authenticated` with `to authenticated` and change
+--    `using (true)` / `with check (true)` to `using (auth.uid() is not null)`
+--    / `with check (auth.uid() is not null)`, then revoke RPC execute from `anon`.
 -- ----------------------------------------------------------------------------
 
 alter table public.products enable row level security;
@@ -167,68 +175,78 @@ alter table public.restock_plans enable row level security;
 
 -- Products policies
 drop policy if exists "Authenticated users can select products" on public.products;
-create policy "Authenticated users can select products"
+drop policy if exists "Lab team can select products" on public.products;
+create policy "Lab team can select products"
   on public.products for select
-  to authenticated
-  using (auth.uid() is not null);
+  to anon, authenticated
+  using (true);
 
 drop policy if exists "Authenticated users can insert products" on public.products;
-create policy "Authenticated users can insert products"
+drop policy if exists "Lab team can insert products" on public.products;
+create policy "Lab team can insert products"
   on public.products for insert
-  to authenticated
-  with check (auth.uid() is not null);
+  to anon, authenticated
+  with check (true);
 
 drop policy if exists "Authenticated users can update products" on public.products;
-create policy "Authenticated users can update products"
+drop policy if exists "Lab team can update products" on public.products;
+create policy "Lab team can update products"
   on public.products for update
-  to authenticated
-  using (auth.uid() is not null)
-  with check (auth.uid() is not null);
+  to anon, authenticated
+  using (true)
+  with check (true);
 
 drop policy if exists "Authenticated users can delete products" on public.products;
-create policy "Authenticated users can delete products"
+drop policy if exists "Lab team can delete products" on public.products;
+create policy "Lab team can delete products"
   on public.products for delete
-  to authenticated
-  using (auth.uid() is not null);
+  to anon, authenticated
+  using (true);
 
 -- Stock transactions policies (append-only audit ledger; product deletion cascades via FK)
 drop policy if exists "Authenticated users can select stock transactions" on public.stock_transactions;
-create policy "Authenticated users can select stock transactions"
+drop policy if exists "Lab team can select stock transactions" on public.stock_transactions;
+create policy "Lab team can select stock transactions"
   on public.stock_transactions for select
-  to authenticated
-  using (auth.uid() is not null);
+  to anon, authenticated
+  using (true);
 
 drop policy if exists "Authenticated users can insert stock transactions" on public.stock_transactions;
-create policy "Authenticated users can insert stock transactions"
+drop policy if exists "Lab team can insert stock transactions" on public.stock_transactions;
+create policy "Lab team can insert stock transactions"
   on public.stock_transactions for insert
-  to authenticated
-  with check (auth.uid() is not null);
+  to anon, authenticated
+  with check (true);
 
 -- Restock plans policies
 drop policy if exists "Authenticated users can select restock plans" on public.restock_plans;
-create policy "Authenticated users can select restock plans"
+drop policy if exists "Lab team can select restock plans" on public.restock_plans;
+create policy "Lab team can select restock plans"
   on public.restock_plans for select
-  to authenticated
-  using (auth.uid() is not null);
+  to anon, authenticated
+  using (true);
 
 drop policy if exists "Authenticated users can insert restock plans" on public.restock_plans;
-create policy "Authenticated users can insert restock plans"
+drop policy if exists "Lab team can insert restock plans" on public.restock_plans;
+create policy "Lab team can insert restock plans"
   on public.restock_plans for insert
-  to authenticated
-  with check (auth.uid() is not null);
+  to anon, authenticated
+  with check (true);
 
 drop policy if exists "Authenticated users can update restock plans" on public.restock_plans;
-create policy "Authenticated users can update restock plans"
+drop policy if exists "Lab team can update restock plans" on public.restock_plans;
+create policy "Lab team can update restock plans"
   on public.restock_plans for update
-  to authenticated
-  using (auth.uid() is not null)
-  with check (auth.uid() is not null);
+  to anon, authenticated
+  using (true)
+  with check (true);
 
 drop policy if exists "Authenticated users can delete restock plans" on public.restock_plans;
-create policy "Authenticated users can delete restock plans"
+drop policy if exists "Lab team can delete restock plans" on public.restock_plans;
+create policy "Lab team can delete restock plans"
   on public.restock_plans for delete
-  to authenticated
-  using (auth.uid() is not null);
+  to anon, authenticated
+  using (true);
 
 -- ----------------------------------------------------------------------------
 -- 7. Atomic RPC: public.record_stock_movement
@@ -260,9 +278,8 @@ declare
   v_trimmed_notes text;
   v_final_notes text;
 begin
-  if auth.uid() is null then
-    raise exception 'Autentikasi diperlukan untuk mencatat transaksi stok';
-  end if;
+  -- NOTE: Direct small-team mode allows `anon` (auth.uid() safely stores NULL in created_by).
+  -- If Supabase Auth is enabled later, add: if auth.uid() is null then raise exception ...; end if;
 
   if p_transaction_type not in ('IN', 'OUT', 'ADJUSTMENT') then
     raise exception 'Tipe transaksi tidak valid: %', coalesce(p_transaction_type, 'NULL');
@@ -357,7 +374,7 @@ $$;
 revoke execute on function public.record_stock_movement(uuid, text, numeric, numeric, text, numeric)
   from public;
 grant execute on function public.record_stock_movement(uuid, text, numeric, numeric, text, numeric)
-  to authenticated;
+  to anon, authenticated;
 
 -- ----------------------------------------------------------------------------
 -- 8. Atomic RPC: public.receive_restock_plan
@@ -384,9 +401,8 @@ declare
   v_effective_price numeric;
   v_final_notes text;
 begin
-  if auth.uid() is null then
-    raise exception 'Autentikasi diperlukan untuk menerima rencana belanja';
-  end if;
+  -- NOTE: Direct small-team mode allows `anon` (auth.uid() safely stores NULL in created_by).
+  -- If Supabase Auth is enabled later, add: if auth.uid() is null then raise exception ...; end if;
 
   -- Lock plan row to prevent duplicate concurrent receives
   select *
@@ -465,4 +481,4 @@ $$;
 revoke execute on function public.receive_restock_plan(uuid, numeric, text)
   from public;
 grant execute on function public.receive_restock_plan(uuid, numeric, text)
-  to authenticated;
+  to anon, authenticated;

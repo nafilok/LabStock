@@ -216,10 +216,10 @@ export function QuickStockModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full sm:max-w-md max-h-[92dvh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden"
+        className="w-full sm:max-w-md max-h-[92dvh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-900/15 overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 shrink-0">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200/80 px-5 sm:px-6 py-4 shrink-0">
           <div className="min-w-0">
             <h2
               id={titleId}
@@ -611,7 +611,7 @@ export function QuickStockModal({
           </div>
 
           {/* Footer */}
-          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-100 bg-slate-50/80 px-5 py-3.5 pb-safe shrink-0">
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-slate-200/80 bg-slate-50 px-5 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] shrink-0">
             <button
               type="button"
               onClick={onClose}

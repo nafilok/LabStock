@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { demoRepository } from '../services/demoRepository';
-import type { LabStockRepository, SignUpResult } from '../services/repository';
+import type { LabStockRepository } from '../services/repository';
 import { supabaseRepository } from '../services/supabaseRepository';
 import type {
   AnalyticsSummary,
@@ -29,26 +29,27 @@ import type {
   StockTransactionWithProduct,
   ToastMessage,
   UpdateRestockPlanInput,
-  UserProfile,
 } from '../types/labstock';
 import { computeAnalyticsSummary } from '../utils/analytics';
 
-const MODE_STORAGE_KEY = 'labstock_app_mode_v1';
+const OPERATOR_NAME_STORAGE_KEY = 'labstock_operator_name_v1';
+const DEFAULT_OPERATOR_NAME = 'Tim Lab';
 
-function readPersistedMode(): AppMode {
+function readPersistedOperatorName(): string {
   try {
-    const saved = window.localStorage.getItem(MODE_STORAGE_KEY);
-    if (saved === 'demo') return 'demo';
-    if (saved === 'supabase' && isSupabaseConfigured) return 'supabase';
+    const saved = window.localStorage.getItem(OPERATOR_NAME_STORAGE_KEY);
+    if (saved && saved.trim().length > 0) {
+      return saved.trim();
+    }
   } catch {
     // ignore storage errors
   }
-  return isSupabaseConfigured ? 'supabase' : 'demo';
+  return DEFAULT_OPERATOR_NAME;
 }
 
-function writePersistedMode(mode: AppMode): void {
+function writePersistedOperatorName(name: string): void {
   try {
-    window.localStorage.setItem(MODE_STORAGE_KEY, mode);
+    window.localStorage.setItem(OPERATOR_NAME_STORAGE_KEY, name);
   } catch {
     // ignore storage errors
   }
@@ -61,27 +62,11 @@ function getErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-function areUsersEqual(
-  a: UserProfile | null,
-  b: UserProfile | null,
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.id === b.id &&
-    a.email === b.email &&
-    a.displayName === b.displayName &&
-    a.roleLabel === b.roleLabel &&
-    a.isDemo === b.isDemo
-  );
-}
-
 export interface LabStockContextValue {
   mode: AppMode;
   isSupabaseConfigured: boolean;
-  user: UserProfile | null;
-  authReady: boolean;
-  isAuthenticated: boolean;
+  operatorName: string;
+  setOperatorName: (name: string) => void;
   loading: boolean;
   mutating: boolean;
   error: string | null;
@@ -98,20 +83,9 @@ export interface LabStockContextValue {
   addToast: (toast: Omit<ToastMessage, 'id'>) => string;
   dismissToast: (id: string) => void;
 
-  // Auth & Mode controls
-  signIn: (email: string, password: string) => Promise<UserProfile>;
-  signUp: (
-    email: string,
-    password: string,
-    displayName?: string,
-  ) => Promise<SignUpResult>;
-  signOut: () => Promise<void>;
-  enterDemoMode: () => Promise<void>;
-  switchToSupabaseAuth: () => Promise<void>;
-  resetDemoData: () => Promise<void>;
-
   // Data operations
   refreshData: () => Promise<void>;
+  resetDemoData: () => Promise<void>;
   createProduct: (input: ProductInput) => Promise<Product>;
   updateProduct: (id: string, input: ProductUpdateInput) => Promise<Product>;
   deleteProduct: (id: string) => Promise<void>;
@@ -133,10 +107,15 @@ export interface LabStockContextValue {
 const LabStockContext = createContext<LabStockContextValue | null>(null);
 
 export function LabStockProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<AppMode>(readPersistedMode);
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const mode: AppMode = isSupabaseConfigured ? 'supabase' : 'demo';
+  const repo: LabStockRepository = isSupabaseConfigured
+    ? supabaseRepository
+    : demoRepository;
+
+  const [operatorName, setOperatorNameState] = useState<string>(
+    readPersistedOperatorName,
+  );
+  const [loading, setLoading] = useState(true);
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -149,15 +128,11 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
     new Map(),
   );
   const loadSeqRef = useRef(0);
-  const sessionSeqRef = useRef(0);
 
-  const repo: LabStockRepository =
-    mode === 'supabase' && isSupabaseConfigured
-      ? supabaseRepository
-      : demoRepository;
-
-  const setUserStable = useCallback((nextUser: UserProfile | null) => {
-    setUser((prev) => (areUsersEqual(prev, nextUser) ? prev : nextUser));
+  const setOperatorName = useCallback((rawName: string) => {
+    const cleaned = rawName.trim().slice(0, 60) || DEFAULT_OPERATOR_NAME;
+    setOperatorNameState(cleaned);
+    writePersistedOperatorName(cleaned);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
@@ -232,208 +207,14 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
     [addToast],
   );
 
-  // Restore initial auth session & subscribe to auth state changes for active repo
+  // Load workspace datasets immediately on startup (no login gate)
   useEffect(() => {
-    let active = true;
-    const seq = ++sessionSeqRef.current;
-
-    repo
-      .getSession()
-      .then((sessionUser) => {
-        if (!active || seq !== sessionSeqRef.current) return;
-        setUserStable(sessionUser);
-        setAuthReady(true);
-      })
-      .catch(() => {
-        if (!active || seq !== sessionSeqRef.current) return;
-        setUserStable(null);
-        setAuthReady(true);
-      });
-
-    const unsubscribe = repo.onAuthStateChange((nextUser) => {
-      if (!active) return;
-      setUserStable(nextUser);
-    });
-
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [repo, setUserStable]);
-
-  const userId = user?.id ?? null;
-
-  // Load workspace datasets whenever authenticated userId or active repo changes
-  useEffect(() => {
-    if (!authReady) return;
-    if (!userId) {
-      loadSeqRef.current += 1;
-      setProducts([]);
-      setTransactions([]);
-      setRestockPlans([]);
-      setError(null);
-      return;
-    }
     void loadAllFromRepo(repo);
-  }, [authReady, userId, repo, loadAllFromRepo]);
+  }, [repo, loadAllFromRepo]);
 
   const refreshData = useCallback(async () => {
-    if (!userId) return;
     await loadAllFromRepo(repo);
-  }, [userId, repo, loadAllFromRepo]);
-
-  const signIn = useCallback(
-    async (email: string, password: string): Promise<UserProfile> => {
-      if (!isSupabaseConfigured) {
-        const msg =
-          'Supabase belum dikonfigurasi pada file .env. Silakan gunakan Mode Demo Interaktif.';
-        addToast({ type: 'warning', title: 'Supabase Belum Dikonfigurasi', description: msg });
-        throw new Error(msg);
-      }
-      setMutating(true);
-      try {
-        // Await Supabase auth first so repo switch never races an in-flight login
-        const profile = await supabaseRepository.signIn(email, password);
-        sessionSeqRef.current += 1;
-        writePersistedMode('supabase');
-        setMode('supabase');
-        setUserStable(profile);
-        setAuthReady(true);
-        addToast({
-          type: 'success',
-          title: 'Berhasil Masuk',
-          description: `Selamat datang kembali, ${profile.displayName}.`,
-        });
-        return profile;
-      } catch (err) {
-        const msg = getErrorMessage(err, 'Gagal masuk ke akun.');
-        addToast({ type: 'error', title: 'Login Gagal', description: msg });
-        throw err;
-      } finally {
-        setMutating(false);
-      }
-    },
-    [addToast, setUserStable],
-  );
-
-  const signUp = useCallback(
-    async (
-      email: string,
-      password: string,
-      displayName?: string,
-    ): Promise<SignUpResult> => {
-      if (!isSupabaseConfigured) {
-        const msg =
-          'Supabase belum dikonfigurasi pada file .env. Silakan gunakan Mode Demo Interaktif.';
-        addToast({ type: 'warning', title: 'Supabase Belum Dikonfigurasi', description: msg });
-        throw new Error(msg);
-      }
-      setMutating(true);
-      try {
-        // Await Supabase signUp first before updating mode/user state
-        const result = await supabaseRepository.signUp(
-          email,
-          password,
-          displayName,
-        );
-        if (result.user) {
-          sessionSeqRef.current += 1;
-          writePersistedMode('supabase');
-          setMode('supabase');
-          setUserStable(result.user);
-          setAuthReady(true);
-          addToast({
-            type: 'success',
-            title: 'Akun Berhasil Dibuat',
-            description: `Selamat datang di LabStock, ${result.user.displayName}.`,
-          });
-        } else if (result.requiresEmailConfirmation) {
-          addToast({
-            type: 'info',
-            title: 'Konfirmasi Email Diperlukan',
-            description:
-              'Tautan verifikasi telah dikirim ke email Anda. Silakan verifikasi lalu masuk.',
-            durationMs: 6000,
-          });
-        }
-        return result;
-      } catch (err) {
-        const msg = getErrorMessage(err, 'Gagal mendaftarkan akun.');
-        addToast({ type: 'error', title: 'Registrasi Gagal', description: msg });
-        throw err;
-      } finally {
-        setMutating(false);
-      }
-    },
-    [addToast, setUserStable],
-  );
-
-  const signOut = useCallback(async () => {
-    setMutating(true);
-    try {
-      await repo.signOut();
-      sessionSeqRef.current += 1;
-      loadSeqRef.current += 1;
-      setUserStable(null);
-      setProducts([]);
-      setTransactions([]);
-      setRestockPlans([]);
-      addToast({
-        type: 'info',
-        title: 'Berhasil Keluar',
-        description: 'Sesi Anda telah diakhiri dengan aman.',
-      });
-    } catch (err) {
-      const msg = getErrorMessage(err, 'Gagal keluar dari sesi.');
-      addToast({ type: 'error', title: 'Gagal Keluar', description: msg });
-      throw err;
-    } finally {
-      setMutating(false);
-    }
-  }, [repo, addToast, setUserStable]);
-
-  const enterDemoMode = useCallback(async () => {
-    setMutating(true);
-    try {
-      // Await demo signIn first so localStorage session is active before mode flips
-      const demoProfile = await demoRepository.signIn(
-        'analis@labstock.demo',
-        'demo',
-      );
-      sessionSeqRef.current += 1;
-      writePersistedMode('demo');
-      setMode('demo');
-      setUserStable(demoProfile);
-      setAuthReady(true);
-      addToast({
-        type: 'success',
-        title: 'Mode Demo Interaktif Aktif',
-        description:
-          'Seluruh perubahan disimpan secara lokal di browser Anda.',
-      });
-    } finally {
-      setMutating(false);
-    }
-  }, [addToast, setUserStable]);
-
-  const switchToSupabaseAuth = useCallback(async () => {
-    setMutating(true);
-    try {
-      await demoRepository.signOut();
-      sessionSeqRef.current += 1;
-      loadSeqRef.current += 1;
-      setUserStable(null);
-      setProducts([]);
-      setTransactions([]);
-      setRestockPlans([]);
-      if (isSupabaseConfigured) {
-        writePersistedMode('supabase');
-        setMode('supabase');
-      }
-    } finally {
-      setMutating(false);
-    }
-  }, [setUserStable]);
+  }, [repo, loadAllFromRepo]);
 
   const resetDemoData = useCallback(async () => {
     if (mode !== 'demo') return;
@@ -443,11 +224,12 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
       await loadAllFromRepo(demoRepository);
       addToast({
         type: 'success',
-        title: 'Data Demo Direset',
-        description: 'Inventaris, transaksi, dan rencana belanja dikembalikan ke data awal.',
+        title: 'Data Awal Dipulihkan',
+        description:
+          'Inventaris, transaksi, dan rencana belanja dikembalikan ke data awal.',
       });
     } catch (err) {
-      const msg = getErrorMessage(err, 'Gagal mereset data demo.');
+      const msg = getErrorMessage(err, 'Gagal mereset data lokal.');
       addToast({ type: 'error', title: 'Reset Gagal', description: msg });
       throw err;
     } finally {
@@ -729,9 +511,8 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
     () => ({
       mode,
       isSupabaseConfigured,
-      user,
-      authReady,
-      isAuthenticated: Boolean(user),
+      operatorName,
+      setOperatorName,
       loading,
       mutating,
       error,
@@ -745,13 +526,8 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
       toasts,
       addToast,
       dismissToast,
-      signIn,
-      signUp,
-      signOut,
-      enterDemoMode,
-      switchToSupabaseAuth,
-      resetDemoData,
       refreshData,
+      resetDemoData,
       createProduct,
       updateProduct,
       deleteProduct,
@@ -763,8 +539,8 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
     }),
     [
       mode,
-      user,
-      authReady,
+      operatorName,
+      setOperatorName,
       loading,
       mutating,
       error,
@@ -778,13 +554,8 @@ export function LabStockProvider({ children }: { children: ReactNode }) {
       toasts,
       addToast,
       dismissToast,
-      signIn,
-      signUp,
-      signOut,
-      enterDemoMode,
-      switchToSupabaseAuth,
-      resetDemoData,
       refreshData,
+      resetDemoData,
       createProduct,
       updateProduct,
       deleteProduct,

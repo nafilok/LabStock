@@ -1,13 +1,14 @@
 # LabStock — Manajemen Inventaris & Analitik Belanja Laboratorium
 
-**LabStock** adalah aplikasi web *full-stack* untuk manajemen inventaris laboratorium, pemantauan kondisi suhu penyimpanan bahan/reagen, peringatan stok cerdas, perencanaan pembelian (*restock planner*), dan analitik pengeluaran bulanan berbasis **React + TypeScript + Tailwind CSS + Recharts + Supabase PostgreSQL**.
+**LabStock** adalah aplikasi web *full-stack* yang dirancang ringkas dan langsung pakai untuk tim laboratorium internal (1–2 pengguna, tanpa layar login rumit): mencakup manajemen inventaris, pemantauan kondisi suhu penyimpanan bahan/reagen, peringatan stok cerdas, perencanaan pembelian (*restock planner*), dan analitik pengeluaran bulanan berbasis **React + TypeScript + Tailwind CSS + Recharts + Supabase PostgreSQL**.
 
 ---
 
 ## Fitur Utama
 
-### 1. Antarmuka Adaptif (Desktop, Tablet & Mobile)
-- **Desktop (`≥ 1024px`)**: Navigasi *sidebar* tetap di sisi kiri (`Dashboard`, `Daftar Stok`, `Peringatan & Belanja` dengan *badge* jumlah peringatan, `Riwayat & Analitik`), tabel inventaris interaktif yang dapat diurutkan (*sortable*), dan grid analitik multi-kolom.
+### 1. Akses Langsung untuk Tim Lab Kecil & Antarmuka Adaptif
+- **Tanpa Gerbang Login Email**: Buka aplikasi dan langsung kelola stok laboratorium. Label operator ringan (default `Tim Lab`) dapat diubah langsung dari sidebar dan tersimpan di browser.
+- **Desktop (`≥ 1024px`)**: Navigasi *sidebar* tetap di sisi kiri (`Dashboard`, `Daftar Stok`, `Peringatan & Belanja` dengan *badge* jumlah peringatan, `Riwayat & Analitik`), tabel inventaris 6 kolom yang dapat diurutkan (*sortable*), dan grid analitik multi-kolom.
 - **Tablet (`768px – 1023px`)**: Header navigasi tab horizontal yang lapang tanpa *sidebar* sempit.
 - **Mobile (`< 768px`)**: Header ringkas, *Bottom Navigation Bar* ramah ibu jari, *Floating Action Button* (`+`) untuk tambah barang cepat, dan konversi otomatis tabel menjadi **Card View** tanpa *horizontal scroll*.
 
@@ -55,7 +56,7 @@ Selain status stok, LabStock juga menandai bahan yang sudah kedaluwarsa (`EXPIRE
 - **Frontend**: React 18, TypeScript 5, Vite 6
 - **Styling & Ikon**: Tailwind CSS v4 (`@tailwindcss/vite`), Lucide React
 - **Visualisasi Data**: Recharts
-- **Backend & Database**: Supabase (`@supabase/supabase-js`, PostgreSQL, Row Level Security, PL/pgSQL RPC, Supabase Auth)
+- **Backend & Database**: Supabase (`@supabase/supabase-js`, PostgreSQL, Row Level Security, PL/pgSQL RPC)
 
 ---
 
@@ -72,22 +73,21 @@ LabStock/
 ├── src/
 │   ├── components/
 │   │   ├── analytics/                     # Grafik Recharts & log riwayat transaksi
-│   │   ├── auth/                          # Layar masuk/daftar Supabase & tombol Mode Demo
 │   │   ├── common/                        # Badges, ConfirmDialog, EmptyState, ToastContainer
 │   │   ├── dashboard/                     # KPI summary, banner peringatan prioritas & ringkasan
 │   │   ├── inventory/                     # Tabel desktop, kartu mobile, form CRUD & modal stok cepat
 │   │   ├── layout/                        # AppShell adaptif (Sidebar / Tablet Tabs / Bottom Nav + FAB)
 │   │   └── restock/                       # Peringatan stok & Perencana Belanja (Restock Planner)
 │   ├── context/
-│   │   └── LabStockContext.tsx            # State global, autentikasi dual-mode & sinkronisasi data
+│   │   └── LabStockContext.tsx            # State global, pemilihan mode otomatis & label operator
 │   ├── data/
-│   │   └── seedData.ts                    # Cermin data seed TypeScript untuk Mode Demo Interaktif
+│   │   └── seedData.ts                    # Cermin data seed TypeScript untuk Mode Lokal
 │   ├── lib/
 │   │   └── supabase.ts                    # Inisialisasi client Supabase & deteksi konfigurasi env
 │   ├── services/
 │   │   ├── repository.ts                  # Kontrak interface LabStockRepository
-│   │   ├── supabaseRepository.ts          # Implementasi produksi (PostgREST + RPC + Supabase Auth)
-│   │   └── demoRepository.ts              # Implementasi Mode Demo lokal (localStorage)
+│   │   ├── supabaseRepository.ts          # Implementasi produksi (PostgREST + RPC)
+│   │   └── demoRepository.ts              # Implementasi Mode Lokal (localStorage)
 │   ├── types/
 │   │   └── labstock.ts                    # Tipe domain & konstanta enum
 │   ├── utils/
@@ -105,10 +105,12 @@ LabStock/
 
 ---
 
-## Panduan Setup Supabase (Mode Produksi)
+## Panduan Setup Supabase (Mode Cloud / Multi-Perangkat)
+
+LabStock tidak memerlukan akun email/password untuk penggunaan internal tim kecil. Cukup sambungkan ke database Supabase agar data tersinkronisasi antara laptop dan ponsel anggota lab.
 
 ### 1. Buat Proyek Supabase
-Buat proyek baru di [Supabase Dashboard](https://supabase.com/dashboard), lalu siapkan **Project URL** dan **anon public key** dari menu **Project Settings → API**.
+Buat proyek baru di [Supabase Dashboard](https://supabase.com/dashboard), lalu salin **Project URL** dan **anon public key** dari menu **Project Settings → API**.
 
 ### 2. Jalankan Skema Database (`001_initial_schema.sql`)
 Buka **SQL Editor** di Supabase Dashboard, salin seluruh isi file [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql), lalu klik **Run**.
@@ -116,21 +118,18 @@ Buka **SQL Editor** di Supabase Dashboard, salin seluruh isi file [`supabase/mig
 Skema ini membuat:
 - **3 Tabel Utama**:
   - `public.products` — dilengkapi *trigger* `trg_products_set_updated_at` untuk memperbarui `updated_at` otomatis.
-  - `public.stock_transactions` — memiliki kolom generated `total_cost = quantity * unit_price_at_time` (`STORED`), `ON DELETE CASCADE` ke `products`, dan `created_by` mengacu pada `auth.users(id)`. Untuk transaksi `ADJUSTMENT`, `quantity` menyimpan nilai perubahan absolut (`> 0`) dan arah penyesuaian dicatat terstruktur di `notes` (`[Penyesuaian: lama -> baru (+/-selisih)]`).
+  - `public.stock_transactions` — memiliki kolom generated `total_cost = quantity * unit_price_at_time` (`STORED`) dan `ON DELETE CASCADE` ke `products`. Untuk transaksi `ADJUSTMENT`, `quantity` menyimpan nilai perubahan absolut (`> 0`) dan arah penyesuaian dicatat terstruktur di `notes` (`[Penyesuaian: lama -> baru (+/-selisih)]`).
   - `public.restock_plans` — dilengkapi *trigger* `trg_restock_plans_prevent_received_mutation` agar rencana yang sudah `RECEIVED` bersifat *immutable*.
-- **Row Level Security (RLS)**: Diaktifkan pada ketiga tabel dengan kebijakan akses khusus pengguna terautentikasi (`to authenticated` dengan pemeriksaan `auth.uid() is not null`).
+- **Row Level Security (RLS)**: Diaktifkan pada ketiga tabel dengan kebijakan akses langsung bagi tim internal (`to anon, authenticated` dengan `using (true)` / `with check (true)`). Jika suatu saat aplikasi dikembangkan ke penggunaan publik/komersial, tersedia komentar di file SQL untuk memperketat kebijakan kembali ke `to authenticated` (`auth.uid() is not null`).
 - **Fungsi RPC Atomik (`SECURITY INVOKER`)**:
   - `public.record_stock_movement(p_product_id, p_transaction_type, p_quantity, p_unit_price?, p_notes?, p_adjustment_target?)` — mengunci baris produk dengan `FOR UPDATE`, mencegah stok negatif saat `OUT`, memperbarui `products.current_stock`, dan mencatat baris transaksi secara atomik.
   - `public.receive_restock_plan(p_plan_id, p_actual_unit_price?, p_notes?)` — mengunci baris rencana dan produk dengan `FOR UPDATE`, menolak penerimaan ulang jika status sudah `RECEIVED`, memperbarui status menjadi `RECEIVED`, menambah `products.current_stock`, dan mencatat transaksi `IN` secara atomik.
-  - Hak eksekusi `PUBLIC` dicabut (`REVOKE EXECUTE ... FROM PUBLIC`) dan hanya diberikan kepada peran `authenticated`.
+  - Hak eksekusi `PUBLIC` dicabut (`REVOKE EXECUTE ... FROM PUBLIC`) dan diberikan kepada peran `anon, authenticated`.
 
 ### 3. (Opsional) Masukkan Data Awal (`seed.sql`)
 Untuk mengisi laboratorium contoh (12 produk lintas 4 kategori & 4 tingkat suhu penyimpanan, 33 transaksi dinamis selama 3 bulan aktif, serta 3 rencana belanja), jalankan [`supabase/seed.sql`](supabase/seed.sql) di SQL Editor. Skrip bersifat **idempoten** (`ON CONFLICT (id) DO NOTHING`) sehingga aman dijalankan berulang kali.
 
-### 4. Aktifkan Email & Password Auth
-Di Supabase Dashboard, buka **Authentication → Providers → Email** dan pastikan autentikasi **Email** dalam keadaan aktif. (Untuk pengembangan lokal tanpa verifikasi email manual, Anda dapat menonaktifkan *Confirm email* sementara di pengaturan provider Email.)
-
-### 5. Konfigurasi Variabel Lingkungan (`.env`)
+### 4. Konfigurasi Variabel Lingkungan (`.env`)
 Salin `.env.example` menjadi `.env` di root proyek:
 
 ```bash
@@ -144,7 +143,9 @@ SUPABASE_URL=https://your-project-ref.supabase.co
 SUPABASE_ANON_KEY=your-supabase-anon-key
 ```
 
-> **Catatan Konfigurasi Vite**: `vite.config.ts` mengatur `envPrefix: ['VITE_', 'SUPABASE_']`, sehingga `SUPABASE_URL` dan `SUPABASE_ANON_KEY` dibaca langsung oleh frontend. Jika Anda lebih memilih konvensi standar Vite, `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` juga didukung otomatis sebagai *fallback*.
+Setelah `.env` diisi dan server dimulai ulang, LabStock **otomatis aktif dalam Mode Supabase** dan langsung menampilkan data dari PostgreSQL Anda.
+
+> **Catatan Konfigurasi Vite**: `vite.config.ts` mengatur `envPrefix: ['VITE_', 'SUPABASE_']`, sehingga `SUPABASE_URL` dan `SUPABASE_ANON_KEY` dibaca langsung oleh frontend. `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` juga didukung otomatis sebagai *fallback*.
 
 ---
 
@@ -171,12 +172,10 @@ npm run preview
 
 ---
 
-## Mode Demo Interaktif (Tanpa Setup `.env`)
+## Mode Lokal Otomatis (Tanpa Setup `.env`)
 
-Jika file `.env` belum dikonfigurasi atau kredensial Supabase masih berupa *placeholder*, LabStock tetap dapat dijalankan dan dieksplorasi sepenuhnya:
+Jika file `.env` belum dikonfigurasi atau kredensial Supabase masih berupa *placeholder*, LabStock **langsung membuka Dashboard dalam Mode Lokal** tanpa layar login:
 
-1. Jalankan `npm run dev` dan buka aplikasi di browser.
-2. Pada layar masuk, klik tombol **"Coba Mode Demo Interaktif"**.
-3. Aplikasi otomatis memuat 12 produk laboratorium realistis, histori transaksi 3 bulan terakhir, dan 3 rencana belanja ke `localStorage` browser Anda.
-4. Seluruh fitur (CRUD produk, pergerakan stok `+`/`-`/Opname dengan validasi stok non-negatif, perencana belanja `PENDING → ORDERED → RECEIVED`, grafik Recharts, serta ekspor CSV) bekerja penuh dengan aturan bisnis yang identik dengan backend Supabase.
-5. Gunakan tombol **Reset Data Demo** di menu akun untuk mengembalikan data awal kapan saja, atau keluar untuk beralih ke autentikasi Supabase setelah `.env` diisi.
+1. Data awal realistis (12 produk laboratorium, histori transaksi 3 bulan, dan 3 rencana belanja) otomatis dimuat dan disimpan di `localStorage` browser Anda.
+2. Seluruh fitur (CRUD produk, pergerakan stok `+`/`-`/Opname dengan validasi stok non-negatif, perencana belanja `PENDING → ORDERED → RECEIVED`, grafik Recharts, serta ekspor CSV) bekerja penuh dengan aturan bisnis yang identik dengan backend Supabase.
+3. Gunakan tombol **Reset Data Awal** di sidebar/header untuk mengembalikan data contoh kapan saja, atau klik **Info Supabase** untuk melihat panduan singkat menghubungkan database cloud saat dibutuhkan.

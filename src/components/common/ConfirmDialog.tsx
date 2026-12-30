@@ -93,50 +93,57 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
-        className="w-full sm:max-w-md max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden"
+        className="w-full sm:max-w-[420px] max-h-[90dvh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-900/15 overflow-hidden"
       >
-        {/* Header */}
-        <div className="flex items-start gap-3.5 px-5 pt-5 pb-3">
-          <div
-            className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${toneConfig.iconBg}`}
-          >
-            <ToneIcon className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0 flex-1">
+        {/* Header & Description */}
+        <div
+          className={`px-5 pt-5 sm:px-6 sm:pt-6 shrink-0 ${
+            children ? 'pb-3.5' : 'pb-5 sm:pb-6'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${toneConfig.iconBg}`}
+            >
+              <ToneIcon className="h-5 w-5" aria-hidden="true" />
+            </div>
             <h2
               id={titleId}
-              className="text-base font-semibold text-slate-900 leading-snug"
+              className="min-w-0 flex-1 pt-0.5 text-[15px] sm:text-base font-semibold text-slate-900 leading-snug break-words"
             >
               {title}
             </h2>
-            {description && (
-              <p
-                id={descId}
-                className="mt-1 text-sm text-slate-600 leading-relaxed"
-              >
-                {description}
-              </p>
-            )}
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={loading}
+              aria-label="Tutup dialog"
+              title="Tutup"
+              className="-mt-1 -mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors disabled:opacity-50"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={loading}
-            aria-label="Tutup dialog"
-            title="Tutup"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors disabled:opacity-50"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+
+          {description && (
+            <p
+              id={descId}
+              className="mt-3 text-sm text-slate-600 leading-relaxed"
+            >
+              {description}
+            </p>
+          )}
         </div>
 
         {/* Optional Body Content */}
         {children && (
-          <div className="px-5 py-2 overflow-y-auto flex-1">{children}</div>
+          <div className="px-5 sm:px-6 pb-5 overflow-y-auto flex-1">
+            {children}
+          </div>
         )}
 
-        {/* Footer */}
-        <div className="mt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 pb-safe">
+        {/* Symmetrical Action Footer */}
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-slate-200/80 bg-slate-50 px-5 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] shrink-0">
           <button
             type="button"
             onClick={onCancel}

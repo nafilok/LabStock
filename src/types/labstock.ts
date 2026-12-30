@@ -154,14 +154,6 @@ export interface ReceiveRestockPlanResult {
   transaction: StockTransaction;
 }
 
-export interface UserProfile {
-  id: string;
-  email: string;
-  displayName: string;
-  roleLabel: string;
-  isDemo: boolean;
-}
-
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
 export interface ToastMessage {

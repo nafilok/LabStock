@@ -1,4 +1,4 @@
-import { createSeedData, DEMO_USER, type SeedDataset } from '../data/seedData';
+import { createSeedData, type SeedDataset } from '../data/seedData';
 import type {
   CreateRestockPlanInput,
   Product,
@@ -11,15 +11,13 @@ import type {
   StockMovementResult,
   StockTransaction,
   UpdateRestockPlanInput,
-  UserProfile,
 } from '../types/labstock';
-import type { LabStockRepository, SignUpResult } from './repository';
+import type { LabStockRepository } from './repository';
 
 const STORAGE_KEYS = {
   products: 'labstock_demo_products_v1',
   transactions: 'labstock_demo_transactions_v1',
   restockPlans: 'labstock_demo_restock_plans_v1',
-  session: 'labstock_demo_session_v1',
 } as const;
 
 function generateUuid(): string {
@@ -78,8 +76,6 @@ export class DemoLabStockRepository implements LabStockRepository {
   readonly mode = 'demo' as const;
 
   private memoryFallback: SeedDataset | null = null;
-  private memorySessionActive = false;
-  private listeners = new Set<(user: UserProfile | null) => void>();
 
   private canUseStorage(): boolean {
     try {
@@ -142,63 +138,6 @@ export class DemoLabStockRepository implements LabStockRepository {
     } catch {
       // Ignore storage quota errors gracefully; memoryFallback stays intact
     }
-  }
-
-  private emitAuth(user: UserProfile | null): void {
-    for (const listener of this.listeners) {
-      listener(user);
-    }
-  }
-
-  async getSession(): Promise<UserProfile | null> {
-    if (this.canUseStorage()) {
-      const active = window.localStorage.getItem(STORAGE_KEYS.session) === '1';
-      return active ? DEMO_USER : null;
-    }
-    return this.memorySessionActive ? DEMO_USER : null;
-  }
-
-  async signIn(_email: string, _password: string): Promise<UserProfile> {
-    this.ensureInitialized();
-    this.memorySessionActive = true;
-    if (this.canUseStorage()) {
-      window.localStorage.setItem(STORAGE_KEYS.session, '1');
-    }
-    this.emitAuth(DEMO_USER);
-    return DEMO_USER;
-  }
-
-  async signUp(
-    _email: string,
-    _password: string,
-    displayName?: string,
-  ): Promise<SignUpResult> {
-    this.ensureInitialized();
-    this.memorySessionActive = true;
-    if (this.canUseStorage()) {
-      window.localStorage.setItem(STORAGE_KEYS.session, '1');
-    }
-    const profile: UserProfile = {
-      ...DEMO_USER,
-      displayName: displayName?.trim() || DEMO_USER.displayName,
-    };
-    this.emitAuth(profile);
-    return { user: profile, requiresEmailConfirmation: false };
-  }
-
-  async signOut(): Promise<void> {
-    this.memorySessionActive = false;
-    if (this.canUseStorage()) {
-      window.localStorage.removeItem(STORAGE_KEYS.session);
-    }
-    this.emitAuth(null);
-  }
-
-  onAuthStateChange(callback: (user: UserProfile | null) => void): () => void {
-    this.listeners.add(callback);
-    return () => {
-      this.listeners.delete(callback);
-    };
   }
 
   async resetDemoData(): Promise<void> {
@@ -388,7 +327,7 @@ export class DemoLabStockRepository implements LabStockRepository {
       unit_price_at_time: effectivePrice,
       total_cost: loggedQty * effectivePrice,
       notes: finalNotes,
-      created_by: DEMO_USER.id,
+      created_by: null,
       created_at: nowIso,
     };
 
@@ -557,7 +496,7 @@ export class DemoLabStockRepository implements LabStockRepository {
       unit_price_at_time: effectivePrice,
       total_cost: plan.target_qty * effectivePrice,
       notes: finalNotes,
-      created_by: DEMO_USER.id,
+      created_by: null,
       created_at: nowIso,
     };
 

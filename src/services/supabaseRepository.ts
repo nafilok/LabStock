@@ -1,4 +1,3 @@
-import type { User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type {
   CreateRestockPlanInput,
@@ -17,14 +16,13 @@ import type {
   StorageTemp,
   TransactionType,
   UpdateRestockPlanInput,
-  UserProfile,
 } from '../types/labstock';
-import type { LabStockRepository, SignUpResult } from './repository';
+import type { LabStockRepository } from './repository';
 
 function requireClient() {
   if (!supabase) {
     throw new Error(
-      'Konfigurasi Supabase (SUPABASE_URL / SUPABASE_ANON_KEY) belum diatur. Gunakan Mode Demo Interaktif atau lengkapi file .env.',
+      'Konfigurasi Supabase (SUPABASE_URL / SUPABASE_ANON_KEY) belum diatur. Aplikasi berjalan dalam Mode Lokal sampai file .env dilengkapi.',
     );
   }
   return supabase;
@@ -124,23 +122,6 @@ function normalizeRestockPlan(row: Record<string, unknown>): RestockPlan {
   };
 }
 
-function mapSupabaseUser(user: User): UserProfile {
-  const metaName =
-    typeof user.user_metadata?.full_name === 'string'
-      ? user.user_metadata.full_name.trim()
-      : '';
-  const email = user.email ?? 'pengguna@labstock.id';
-  const fallbackName = email.split('@')[0] || 'Analis Lab';
-
-  return {
-    id: user.id,
-    email,
-    displayName: metaName || fallbackName,
-    roleLabel: 'Analis Lab (Supabase)',
-    isDemo: false,
-  };
-}
-
 function mapSupabaseError(
   error: { message?: string; code?: string } | null,
   fallback: string,
@@ -148,97 +129,16 @@ function mapSupabaseError(
   const msg = error?.message ?? fallback;
   const lower = msg.toLowerCase();
 
-  if (lower.includes('invalid login credentials')) {
-    return new Error('Email atau kata sandi tidak valid.');
-  }
-  if (lower.includes('email not confirmed')) {
-    return new Error(
-      'Email Anda belum dikonfirmasi. Silakan cek kotak masuk email Anda terlebih dahulu.',
-    );
-  }
-  if (lower.includes('user already registered')) {
-    return new Error('Email sudah terdaftar. Silakan masuk dengan akun Anda.');
-  }
-  if (lower.includes('password should be at least')) {
-    return new Error('Kata sandi minimal harus 6 karakter.');
-  }
   if (lower.includes('row-level security')) {
     return new Error(
-      'Akses ditolak oleh kebijakan keamanan database. Pastikan Anda sudah masuk.',
+      'Akses ditolak oleh kebijakan RLS Supabase. Pastikan migrasi terbaru (001_initial_schema.sql) sudah dijalankan.',
     );
-  }
-  if (lower.includes('jwt expired')) {
-    return new Error('Sesi login telah berakhir. Silakan masuk kembali.');
   }
   return new Error(msg || fallback);
 }
 
 export class SupabaseLabStockRepository implements LabStockRepository {
   readonly mode = 'supabase' as const;
-
-  async getSession(): Promise<UserProfile | null> {
-    if (!supabase) return null;
-    const { data, error } = await supabase.auth.getSession();
-    if (error || !data.session?.user) {
-      return null;
-    }
-    return mapSupabaseUser(data.session.user);
-  }
-
-  async signIn(email: string, password: string): Promise<UserProfile> {
-    const client = requireClient();
-    const { data, error } = await client.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    if (error || !data.user) {
-      throw mapSupabaseError(error, 'Gagal masuk ke akun Supabase.');
-    }
-    return mapSupabaseUser(data.user);
-  }
-
-  async signUp(
-    email: string,
-    password: string,
-    displayName?: string,
-  ): Promise<SignUpResult> {
-    const client = requireClient();
-    const { data, error } = await client.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: {
-          full_name: displayName?.trim() || undefined,
-        },
-      },
-    });
-    if (error) {
-      throw mapSupabaseError(error, 'Gagal mendaftarkan akun baru.');
-    }
-    const requiresEmailConfirmation = Boolean(data.user && !data.session);
-    return {
-      user: data.session?.user ? mapSupabaseUser(data.session.user) : null,
-      requiresEmailConfirmation,
-    };
-  }
-
-  async signOut(): Promise<void> {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      throw mapSupabaseError(error, 'Gagal keluar dari sesi.');
-    }
-  }
-
-  onAuthStateChange(callback: (user: UserProfile | null) => void): () => void {
-    if (!supabase) return () => {};
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      callback(session?.user ? mapSupabaseUser(session.user) : null);
-    });
-    return () => subscription.unsubscribe();
-  }
 
   async getProducts(): Promise<Product[]> {
     const client = requireClient();

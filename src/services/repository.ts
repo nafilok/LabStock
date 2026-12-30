@@ -11,27 +11,10 @@ import type {
   StockMovementResult,
   StockTransaction,
   UpdateRestockPlanInput,
-  UserProfile,
 } from '../types/labstock';
-
-export interface SignUpResult {
-  user: UserProfile | null;
-  requiresEmailConfirmation: boolean;
-}
 
 export interface LabStockRepository {
   readonly mode: AppMode;
-
-  // Auth
-  getSession(): Promise<UserProfile | null>;
-  signIn(email: string, password: string): Promise<UserProfile>;
-  signUp(
-    email: string,
-    password: string,
-    displayName?: string,
-  ): Promise<SignUpResult>;
-  signOut(): Promise<void>;
-  onAuthStateChange(callback: (user: UserProfile | null) => void): () => void;
 
   // Products
   getProducts(): Promise<Product[]>;
@@ -56,6 +39,6 @@ export interface LabStockRepository {
     options?: ReceiveRestockPlanOptions,
   ): Promise<ReceiveRestockPlanResult>;
 
-  // Optional demo utility
+  // Optional local/demo utility
   resetDemoData?(): Promise<void>;
 }

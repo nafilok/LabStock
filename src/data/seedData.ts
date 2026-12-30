@@ -2,17 +2,8 @@ import type {
   Product,
   RestockPlan,
   StockTransaction,
-  UserProfile,
 } from '../types/labstock';
 import { toISODateLocal } from '../utils/formatters';
-
-export const DEMO_USER: UserProfile = {
-  id: 'demo-lab-analyst-0001',
-  email: 'analis@labstock.demo',
-  displayName: 'Dr. Nadia Pratama',
-  roleLabel: 'Analis Lab (Mode Demo)',
-  isDemo: true,
-};
 
 function daysAgoIso(days: number, now: Date): string {
   return new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
@@ -291,7 +282,7 @@ export function createSeedData(referenceDate: Date = new Date()): SeedDataset {
     unit_price_at_time,
     total_cost: quantity * unit_price_at_time,
     notes,
-    created_by: DEMO_USER.id,
+    created_by: null,
     created_at,
   });
 

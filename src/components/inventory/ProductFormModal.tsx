@@ -225,10 +225,10 @@ export function ProductFormModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full sm:max-w-2xl max-h-[92dvh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden"
+        className="w-full sm:max-w-2xl max-h-[92dvh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-900/15 overflow-hidden"
       >
         {/* Sticky Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 shrink-0">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 px-5 sm:px-6 py-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 border border-teal-200/70 text-teal-600">
               <FlaskConical className="h-4 w-4" aria-hidden="true" />
@@ -539,7 +539,7 @@ export function ProductFormModal({
           </div>
 
           {/* Sticky Footer */}
-          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-100 bg-slate-50/80 px-5 py-3.5 pb-safe shrink-0">
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-slate-200/80 bg-slate-50 px-5 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] shrink-0">
             <button
               type="button"
               onClick={onClose}

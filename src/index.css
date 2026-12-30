@@ -39,12 +39,24 @@
   }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  /* Zero-specificity safe-area fallback so it never crushes explicit py or pb padding on desktop */
+  :where(.pb-safe) {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Additive safe-area utilities for modal footers and sticky bottom bars */
+  .pb-safe-3\.5 {
+    padding-bottom: calc(0.875rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .pb-safe-4 {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* Refined clinical scrollbar */
